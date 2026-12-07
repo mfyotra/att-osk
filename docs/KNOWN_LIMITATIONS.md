@@ -1,0 +1,64 @@
+# Known Limitations
+
+What has been tested, what has not, and what is unsupported by design. Only the
+environment below is verified. Anything not listed as tested is a guess, not a claim.
+
+**Tested environment:** Arch Linux (CachyOS), KDE Plasma 6.8.3, KWin Wayland session,
+Xwayland present, 1920x1080.
+
+## Works in the tested environment
+
+- **X11 and Xwayland targets through XTEST:** typing letters, Shift, Caps Lock, Ctrl and
+  Alt combinations, navigation keys, focus preservation, and always-on-top.
+- **Native Wayland targets through the portal (with the KDE rule below):** letters,
+  Shift, Caps Lock, Ctrl+C, Ctrl+V, arrow keys, and F1–F12.
+- **Wayland window:** layer-shell overlay stays above, takes no keyboard focus, and is
+  moved with the drag bar.
+- **Persistence:** a portal restore token returned by KDE is stored and accepted on the
+  next launch. `att-osk.conf` is `0600`, its directory `0700`.
+- **Build and checks:** `ctest` passes (2/2) and `tools/check-requirements.sh` passes.
+
+## Required setup on KDE
+
+Native Wayland targets need a KWin Window Rule for the window class `att-osk`:
+
+- **Accept focus** = **Force No**
+- **Keep above** = **Force Yes**
+
+Without the rule, the keyboard window takes focus when clicked and native Wayland
+applications receive no input. The rule lives in the user's KDE settings, not in this
+repository.
+
+To add it: System Settings → Window Management → Window Rules → add a rule for window
+class `att-osk`, set the two values above, then apply. To undo it: disable or remove the
+rule.
+
+## Untested
+
+- Plain X11 sessions (no Wayland) and the portal path there.
+- Compositors and desktops other than KWin, and other portal implementations.
+- Screen sizes and scaling other than the tested setup, and multi-monitor movement.
+- F1–F12 through the X11 path.
+- Ctrl/Alt/Super combinations beyond those listed above.
+- Alt+Tab, Alt+F4, Print Screen, Scroll Lock, Pause, and Menu.
+- IME and text-input composition.
+- Layer-shell behavior without LayerShellQt.
+
+## Unsupported by design
+
+- **Fn key.** Firmware-level on most hardware.
+- **Characters not on the active layout.** Reported unsupported; no keyboard remapping.
+- **Touch and gestures.** Mouse and trackpad only.
+- **Per-key or per-application consent.** The portal grant covers the session until
+  revoked.
+
+## Security notes
+
+- att-osk is not a sandbox. It runs with your user privileges, and a modified build can
+  do anything your user can.
+- On X11, any client connected to the same X server can generally observe synthetic key
+  events. X11 has no per-application input isolation.
+- `OSK_DEBUG_KEYS=1` prints each key's keysym to the terminal and can reveal what you
+  typed. It is off by default.
+- The portal restore token is stored in the config file. Delete the file to remove the
+  stored grant. Some desktops also expose portal permissions in their privacy settings.

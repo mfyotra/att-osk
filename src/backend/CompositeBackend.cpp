@@ -1,0 +1,278 @@
+#include "backend/CompositeBackend.h"
+
+#include "backend/x11/X11Backend.h"
+#include "backend/wayland/PortalBackend.h"
+#include "settings/SettingsManager.h"
+
+#include <QByteArray>
+#include <QtGlobal>
+
+#include <cstdio>
+
+namespace osk::backend {
+
+CompositeBackend::CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
+                                   std::shared_ptr<wayland::PortalBackend> portal,
+                                   osk::settings::SettingsManager* settings,
+                                   QObject* parent)
+    : QObject(parent), m_x11(std::move(x11)), m_portal(std::move(portal)), m_settings(settings) {
+    m_caps.backendName = QStringLiteral("Composite (X11/Wayland portal)");
+    if (m_portal) {
+        connect(m_portal.get(), &wayland::PortalBackend::stateChanged,
+                this, &CompositeBackend::onPortalStateChanged);
+    }
+    updateActiveAndStatus(QStringLiteral("init"));
+}
+
+CompositeBackend::~CompositeBackend() {
+    shutdown();
+}
+
+bool CompositeBackend::isWaylandSession() const {
+    const QByteArray st = qgetenv("XDG_SESSION_TYPE");
+    return st == "wayland" || qEnvironmentVariableIsSet("WAYLAND_DISPLAY");
+}
+
+QString CompositeBackend::modeString() const {
+    // A one-run override for advanced/explicit choices. This is intentionally not persisted:
+    // normal runs use the saved setting (auto by default).
+    const QString env = QString::fromLocal8Bit(qgetenv("OSK_BACKEND")).trimmed().toLower();
+    if (env == QLatin1String("auto") || env == QLatin1String("x11") || env == QLatin1String("wayland")) {
+        return env;
+    }
+    if (!m_settings) return QStringLiteral("auto");
+    return m_settings->loadBackendMode();
+}
+
+bool CompositeBackend::modeAllowsPortal() const {
+    const QString m = modeString();
+    if (m == QLatin1String("wayland")) return true;
+    // On a Wayland session, auto means portal only. X11 must be an explicit opt-in so the
+    // desktop's portal permission is the real gate for input injection.
+    if (m == QLatin1String("auto")) return isWaylandSession();
+    return false;
+}
+
+bool CompositeBackend::modeAllowsX11() const {
+    const QString m = modeString();
+    if (m == QLatin1String("x11")) return true;
+    // On an X11 session there is no portal path, so auto uses X11. On Wayland, auto never
+    // falls back to X11: that would bypass the portal permission prompt.
+    if (m == QLatin1String("auto")) return !isWaylandSession();
+    return false;
+}
+
+InputBackend* CompositeBackend::activeBackend() const {
+    if (m_active == Active::Portal && m_portal) return m_portal.get();
+    if (m_active == Active::X11 && m_x11) return m_x11.get();
+    return nullptr;
+}
+
+InputBackend* CompositeBackend::activeBackendForProduce() const {
+    return activeBackend();
+}
+
+QString CompositeBackend::composeStatus() const {
+    const QString mode = modeString();
+    auto portalState = m_portal ? m_portal->state() : wayland::PortalState::Unavailable;
+    auto portalStateText = [&]() -> QString {
+        using S = wayland::PortalState;
+        switch (portalState) {
+        case S::Idle: return QStringLiteral("idle");
+        case S::WaitingPermission: return QStringLiteral("waiting for permission");
+        case S::Authorized: return QStringLiteral("authorized");
+        case S::Denied: return QStringLiteral("denied");
+        case S::Unavailable: return QStringLiteral("unavailable");
+        }
+        return QStringLiteral("unknown");
+    };
+    const bool x11Ok = m_x11 && m_x11->capabilities().canInject;
+
+    QString activeStr;
+    if (m_active == Active::Portal) activeStr = QStringLiteral("Wayland portal");
+    else if (m_active == Active::X11) activeStr = QStringLiteral("X11/XTEST");
+    else activeStr = QStringLiteral("none");
+
+    QString s = QStringLiteral("Mode: %1 | Active: %2").arg(mode, activeStr);
+
+    if (modeAllowsPortal()) {
+        s += QStringLiteral(" | Portal: %1").arg(portalStateText());
+    } else {
+        s += QStringLiteral(" | Portal: off");
+    }
+    if (modeAllowsX11()) {
+        s += QStringLiteral(" | X11: %1").arg(x11Ok ? QStringLiteral("ready") : QStringLiteral("unavailable"));
+    } else if (isWaylandSession() && modeString() == QLatin1String("auto")) {
+        // Make the secure default explicit instead of hiding it: X11 is available but opt-in.
+        s += QStringLiteral(" | X11: off (opt-in with OSK_BACKEND=x11)");
+    } else {
+        s += QStringLiteral(" | X11: off");
+    }
+    return s;
+}
+
+void CompositeBackend::updateActiveAndStatus(const QString& reason) {
+    Q_UNUSED(reason);
+    const bool portalAuthorized = m_portal && m_portal->state() == wayland::PortalState::Authorized;
+    const bool x11Usable = m_x11 && m_x11->capabilities().canInject;
+
+    Active newActive = Active::None;
+    // Selection: prefer authorized portal (covers native Wayland apps). If portal not yet
+    // authorized, use X11 when usable for immediate typing (e.g. Xwayland), otherwise fall
+    // back to portal so permission flow/status is shown. Switch to portal automatically once
+    // authorized. No user choice.
+    const bool portalUsableState = m_portal && m_portal->state() != wayland::PortalState::Unavailable
+        && m_portal->state() != wayland::PortalState::Denied;
+    if (modeAllowsPortal() && portalAuthorized) {
+        newActive = Active::Portal;
+    } else if (modeAllowsX11() && x11Usable) {
+        newActive = Active::X11;
+    } else if (modeAllowsPortal() && portalUsableState) {
+        newActive = Active::Portal;
+    }
+    m_active = newActive;
+
+    if (qEnvironmentVariableIntValue("OSK_DEBUG_BACKEND") == 1
+        || qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1) {
+        const char* activeName = m_active == Active::Portal ? "portal"
+            : m_active == Active::X11 ? "x11" : "none";
+        std::fprintf(stderr, "[att-osk] backend active=%s mode=%s session=%s\n",
+                     activeName, modeString().toUtf8().constData(),
+                     isWaylandSession() ? "wayland" : "x11");
+        std::fflush(stderr);
+    }
+
+    // Compose capabilities to reflect active backend (and truthful limitations)
+    m_caps = BackendCapabilities{};
+    m_caps.backendName = QStringLiteral("Composite (X11/Wayland portal)");
+    auto* ab = activeBackend();
+    if (ab) {
+        const auto ac = ab->capabilities();
+        m_caps.canInject = ac.canInject;
+        m_caps.canCheckActiveLayout = ac.canCheckActiveLayout;
+        m_caps.supportsFocusPreservationHint = ac.supportsFocusPreservationHint;
+    } else {
+        m_caps.canInject = false;
+        m_caps.canCheckActiveLayout = false;
+        m_caps.supportsFocusPreservationHint = m_x11 ? m_x11->capabilities().supportsFocusPreservationHint : false;
+    }
+    m_caps.statusMessage = composeStatus();
+
+    // Add context limitations
+    if (m_portal && modeAllowsPortal()) {
+        const auto ps = m_portal->state();
+        if (ps == wayland::PortalState::WaitingPermission)
+            m_caps.limitations << QStringLiteral("Portal waiting for your permission; no keys are sent until you grant it.");
+        else if (ps == wayland::PortalState::Denied)
+            m_caps.limitations << QStringLiteral("Portal permission denied/cancelled; no keys are sent.");
+        else if (ps == wayland::PortalState::Unavailable)
+            m_caps.limitations << QStringLiteral("Portal unavailable/closed; no keys are sent.");
+        else if (ps == wayland::PortalState::Authorized)
+            m_caps.limitations << QStringLiteral("Portal authorized; injecting via RemoteDesktop NotifyKeyboardKeysym (no libei).");
+    }
+    if (isWaylandSession() && modeString() == QLatin1String("auto") && !portalAuthorized) {
+        m_caps.limitations << QStringLiteral(
+            "X11 fallback is off by default on Wayland. To opt in (X11/Xwayland windows only, "
+            "not isolated by the portal), run with OSK_BACKEND=x11.");
+    }
+    if (m_x11) {
+        for (const auto& l : m_x11->capabilities().limitations) {
+            if (!m_caps.limitations.contains(l)) m_caps.limitations << l;
+        }
+    }
+    if (!m_caps.canInject) {
+        m_caps.limitations << QStringLiteral("No active injection backend available for current mode/state.");
+    }
+
+    if (m_caps.statusMessage != m_lastEmittedStatus) {
+        m_lastEmittedStatus = m_caps.statusMessage;
+        emit backendStatusChanged(m_caps.statusMessage);
+    }
+}
+
+void CompositeBackend::onPortalStateChanged(const QString& /*stateText*/) {
+    // Session::Closed or denial/unavailable/authorized -> re-evaluate active backend (fallback to X11 as applicable)
+    updateActiveAndStatus(QStringLiteral("portal-state"));
+    // Always emit on portal state transitions so UI status refreshes even if text dedupe would skip.
+    if (!m_caps.statusMessage.isEmpty()) {
+        m_lastEmittedStatus = m_caps.statusMessage;
+        emit backendStatusChanged(m_caps.statusMessage);
+    }
+}
+
+BackendCapabilities CompositeBackend::probe() {
+    // Probe X11 (sync) - preserves existing behavior/logs done by caller as needed.
+    if (m_x11) m_x11->probe();
+    if (m_portal) m_portal->probe();
+    updateActiveAndStatus(QStringLiteral("probe"));
+    return m_caps;
+}
+
+void CompositeBackend::startAsync() {
+    // Auto on Wayland = portal only, so request the portal session in the background.
+    // Auto on X11 = X11 only, so do not trigger a portal prompt. Explicit "wayland" mode
+    // requests the portal on any session (the user asked for it).
+    if (m_portal && modeAllowsPortal()) {
+        if (modeString() == QLatin1String("wayland") || isWaylandSession()) {
+            m_portal->requestSession();
+        }
+    }
+    updateActiveAndStatus(QStringLiteral("startAsync"));
+}
+
+void CompositeBackend::applyWindowHints(uintptr_t nativeWindowId) {
+    // Apply hints via X11 backend when relevant (no-op if not applicable). No window flag changes.
+    if (m_x11) m_x11->applyWindowHints(nativeWindowId);
+}
+
+InjectionResult CompositeBackend::keyPressed(const KeyAction& key) {
+    auto* ab = activeBackend();
+    if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
+    return ab->keyPressed(key);
+}
+
+InjectionResult CompositeBackend::keyReleased(const KeyAction& key) {
+    auto* ab = activeBackend();
+    if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
+    return ab->keyReleased(key);
+}
+
+void CompositeBackend::setShiftActive(bool active) {
+    if (m_x11) m_x11->setShiftActive(active);
+    if (m_portal) m_portal->setShiftActive(active);
+}
+void CompositeBackend::setCapsLockActive(bool active) {
+    if (m_x11) m_x11->setCapsLockActive(active);
+    if (m_portal) m_portal->setCapsLockActive(active);
+}
+void CompositeBackend::setCtrlActive(bool active) {
+    if (m_x11) m_x11->setCtrlActive(active);
+    if (m_portal) m_portal->setCtrlActive(active);
+}
+void CompositeBackend::setAltActive(bool active) {
+    if (m_x11) m_x11->setAltActive(active);
+    if (m_portal) m_portal->setAltActive(active);
+}
+void CompositeBackend::setSuperActive(bool active) {
+    if (m_x11) m_x11->setSuperActive(active);
+    if (m_portal) m_portal->setSuperActive(active);
+}
+
+void CompositeBackend::releaseAllModifiers() {
+    // Release on active backend (and portal if it might hold) to be safe.
+    if (m_portal) m_portal->releaseAllModifiers();
+    if (m_x11) m_x11->releaseAllModifiers();
+}
+
+void CompositeBackend::shutdown() {
+    if (m_portal) m_portal->shutdown();
+    if (m_x11) m_x11->shutdown();
+}
+
+InjectionResult CompositeBackend::canProduce(const KeyAction& key) const {
+    auto* ab = activeBackendForProduce();
+    if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
+    return ab->canProduce(key);
+}
+
+} // namespace osk::backend

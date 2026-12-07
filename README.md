@@ -1,0 +1,188 @@
+# att-osk
+
+On-screen keyboard for Linux desktops. Click keys to type into the application that was
+focused before you clicked.
+
+It is a normal desktop program: not a service, not a daemon, and not a network client.
+
+## AI disclosure
+
+This is a vibe-coded personal project: built with an AI coding assistant to solve one
+person's problem (typing when the physical keyboard is unavailable), not as a product.
+Expect rough edges, and treat anything outside the environment under [Tested](#tested)
+as unverified. It has had no professional security or accessibility review.
+
+You are free to fork it, change the layout, and adjust it to your own desktop. If you
+need maintained, supported accessibility software, use your desktop's built-in
+on-screen keyboard instead.
+
+## What it does on your computer
+
+### What it reads
+
+- Clicks, drags and scrolls on its own window.
+- `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY` and `DISPLAY`, to choose an input path.
+- The layout file shipped in `data/layouts/` (key ids, labels, geometry).
+
+It does not read other applications' contents, the clipboard, or your input history.
+There is no clipboard or screen-capture code in `src/`.
+
+### What it sends
+
+- **Wayland (the default on a Wayland session):** key symbols through the desktop portal
+  `org.freedesktop.portal.RemoteDesktop`, method `NotifyKeyboardKeysym`. It requests the
+  keyboard device only (`types=1`); it does not request pointer or touchscreen control.
+- **X11 session:** key events through the X server's XTEST extension
+  (`XTestFakeKeyEvent`) — the same mechanism `xdotool` uses.
+- **X11 on a Wayland session:** disabled by default. See [X11 opt-in](#x11-opt-in-on-wayland).
+
+It does not read or store the text produced by those key events.
+
+### What it writes
+
+- `${XDG_CONFIG_HOME:-~/.config}/att-osk/att-osk.conf`, permissions `0600`
+  (its directory `0700`). It contains only:
+  - window position and size,
+  - overlay margins,
+  - backend mode,
+  - on Wayland, the portal restore token issued by your desktop.
+
+  It does not contain typed text.
+- Nothing else. No log files by default. No autostart entry, service, or system-wide file.
+
+## Permission prompts: your choice
+
+On Wayland, your desktop may ask whether att-osk may send keyboard input to other
+applications. The prompt comes from your desktop's portal, not from att-osk.
+
+- **Grant it:** att-osk can send key events to other applications.
+- **Decline it:** att-osk cannot type into other applications, and its status line says so.
+
+Both answers are valid. att-osk requests the keyboard device only. It asks the portal to
+keep the permission until you revoke it (`persist_mode=2`) and stores the restore token
+if your desktop returns one. To remove a stored grant, delete the config file; some
+desktops also expose portal permissions in their privacy settings.
+
+On KDE Plasma 6.8 (the version tested here), the prompt includes a checkbox,
+"Allow the application to do this without asking next time". It appears because att-osk
+asks for a persistent grant, and it is checked by default. Leave it checked to skip the
+prompt on later launches; uncheck it to be asked again next launch. att-osk cannot
+change that default — the choice belongs to your desktop. Other portal implementations
+may word or lay out the prompt differently; only KDE has been tested here.
+
+### X11 opt-in on Wayland
+
+X11 injection is off by default on Wayland because X11 has no per-application input
+isolation. You can opt in for one run:
+
+```bash
+OSK_BACKEND=x11 ./build/att-osk
+# or
+./build/att-osk --backend=x11
+```
+
+This path uses XTEST and reaches X11/Xwayland windows only. It does not type into native
+Wayland windows, and it is not gated by the portal. The status line shows
+`Active: X11/XTEST`.
+
+## Logs and debugging
+
+Off by default. No log files are created.
+
+- `OSK_DEBUG_BACKEND=1` — session/backend status. No typed text.
+- `OSK_DEBUG_KEYS=1` — one line per key with a key id and keysym (for example
+  `keysym=0x61`). This can reveal what you typed. Enable it only while troubleshooting
+  and do not share the output.
+- `OSK_DEBUG_FOCUS=1` — adds the active X11 window id, obtained by running `xprop`.
+  It does not read window contents.
+
+Output goes to the terminal that launched att-osk. It is not sent anywhere.
+
+## Verify them yourself
+
+```bash
+# 1. No network or telemetry code in the application.
+grep -rniE 'QNetwork|QtNetwork|curl|http://|https://|telemetry|analytics|sentry' src
+
+# 2. No clipboard or screen-capture APIs.
+grep -rniE 'QClipboard|QGuiApplication::clipboard|QApplication::clipboard|QScreenCapture|QScreen::grabWindow|QWidget::grab' src
+
+# 3. No root, privileged device, autostart, or service.
+grep -rniE '/dev/uinput|sudo|pkexec|setuid' src
+find . -name '*.service' -o -name '*.desktop'
+
+# 4. What is stored, and with which permissions.
+stat -c '%a %n' "${XDG_CONFIG_HOME:-$HOME/.config}/att-osk" \
+                "${XDG_CONFIG_HOME:-$HOME/.config}/att-osk/att-osk.conf"
+cat "${XDG_CONFIG_HOME:-$HOME/.config}/att-osk/att-osk.conf"
+
+# 5. Runtime network check (advanced).
+#    Expect no AF_INET/AF_INET6 connections. AF_UNIX sockets are local:
+#    the signal socketpair and the D-Bus session bus.
+strace -f -e trace=network ./build/att-osk
+
+# 6. Local behavioural self-check.
+./build/att-osk --self-check
+```
+
+On Wayland, `--self-check` uses the same portal permission prompt as a normal run.
+Grant it when asked, or the check will report that it cannot inject.
+
+`tools/check-requirements.sh` runs the build, the tests, a static scan for
+network/telemetry, clipboard, privileged-device and autostart patterns, and a runtime
+self-check. On Wayland it fails if the default `auto` mode selects X11 instead of the
+portal.
+
+## Limitations and threat model (plain)
+
+- att-osk is not a sandbox or a security boundary. It runs with your user privileges.
+- **Wayland:** the portal permission is the gate. While the grant is active, att-osk can
+  send key events until you revoke it or close the portal session. With
+  `persist_mode=2` the grant can survive relaunches via the stored restore token. There
+  is no per-key consent.
+- **X11** (an X11 session, or the explicit X11 opt-in on Wayland): X11 has no
+  per-application input isolation. Other programs connected to the same X server can
+  generally observe synthetic key events, including keys typed through att-osk. Do not
+  use X11 mode if you do not trust the other X11 clients in that session.
+- The X11 opt-in on Wayland reaches X11/Xwayland windows only, not native Wayland windows.
+- Debug key logging can reveal what you typed. It is off by default.
+- The portal restore token is stored in the config file to avoid repeated prompts. Keep
+  the file private; delete it to remove the stored grant. Some desktops also expose
+  portal permissions in their privacy settings.
+- A modified or malicious build can do anything your user can. Build from this source and
+  use the checks above.
+- Only the environment under [Tested](#tested) has been verified. Others are untested;
+  the status line is the source of truth for what is active.
+
+## Build
+
+Requires a C++20 compiler, CMake 3.20+, and distribution packages for Qt 6 (Core, Gui,
+Widgets, DBus), X11, XTest, xkbcommon, and LayerShellQt on Wayland. Do not build Qt from
+source.
+
+```bash
+cmake -S . -B build
+cmake --build build -j4
+```
+
+## Run
+
+```bash
+./build/att-osk
+```
+
+## Tested
+
+- Arch Linux, KDE Plasma 6.8.3, KWin Wayland session.
+- `./tools/check-requirements.sh` passes there.
+- X11 sessions, other compositors, and other screen sizes are untested.
+
+## Design notes
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Technical decisions](docs/TECHNICAL_DECISIONS.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

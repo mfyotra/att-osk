@@ -1,0 +1,74 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+#include <cstdint>
+
+namespace osk::layout { struct LayoutKey; }
+
+namespace osk::backend {
+
+struct BackendCapabilities {
+    bool canInject = false;
+    bool canCheckActiveLayout = false;
+    bool supportsFocusPreservationHint = false; // best-effort; actual behavior reported separately
+    QString backendName;
+    QString statusMessage; // truthful human-readable status/limitations
+    QStringList limitations;
+};
+
+struct InjectionResult {
+    bool ok = false;
+    bool unsupported = false;
+    QString message; // e.g. "Character not on active layout"
+};
+
+// Backend-neutral key description for injection requests.
+struct KeyAction {
+    QString keyId;
+    QString label;
+    QString secondaryLabel;
+    QString symbol;     // base symbol from layout
+    QString action;     // semantic action name (Return, BackSpace, Tab, Escape, space, Shift_L, ...)
+    QString kind;       // "char","modifier","lock","action","navigation"
+    bool isLetter = false;
+};
+
+class InputBackend {
+public:
+    virtual ~InputBackend() = default;
+
+    virtual BackendCapabilities probe() = 0;
+    virtual const BackendCapabilities& capabilities() const = 0;
+
+    // Apply platform-specific window hints (e.g. X11 WM hints). nativeWindowId is platform window handle (WId/XID).
+    // Default no-op for backends/platforms where not applicable. Must not require UI to include platform headers.
+    virtual void applyWindowHints(uintptr_t nativeWindowId) { (void)nativeWindowId; }
+
+    // Called on key press/release from UI. Backend is responsible for injection if capable.
+    virtual InjectionResult keyPressed(const KeyAction& key) = 0;
+    virtual InjectionResult keyReleased(const KeyAction& key) = 0;
+
+    // Notify backend of modifier/lock logical state if needed (optional).
+    // For sticky modifiers (Shift/Ctrl/Alt/Super), "active" means latched or locked in the UI:
+    // backend must not inject an immediate tap on modifier-key click and should apply the modifier
+    // around subsequent injected keys as appropriate (per-key bracketing), without holding while armed.
+    virtual void setShiftActive(bool active) { (void)active; }
+    virtual void setCapsLockActive(bool active) { (void)active; }
+    virtual void setCtrlActive(bool active) { (void)active; }
+    virtual void setAltActive(bool active) { (void)active; }
+    virtual void setSuperActive(bool active) { (void)active; }
+
+    // Safety net: release any modifier keys the backend currently holds/injected (e.g. on exit).
+    virtual void releaseAllModifiers() {}
+
+    // Clean shutdown hook (stop/join backend threads if any, release modifiers, close connections).
+    // Default is safe for backends with no extra resources.
+    virtual void shutdown() { releaseAllModifiers(); }
+
+    // For reporting: is this character/action producible on the active layout?
+    // Returns {ok=true} if producible/handled, {unsupported=true,msg=...} if not on active layout, or {ok=false} if backend can't inject.
+    virtual InjectionResult canProduce(const KeyAction& key) const = 0;
+};
+
+} // namespace osk::backend

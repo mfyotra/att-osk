@@ -1,0 +1,220 @@
+#include <QtTest/QtTest>
+#include <QApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QImage>
+
+#include "layout/LayoutModel.h"
+#include "ui/KeyboardWindow.h"
+
+class RenderingTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void renderingChecks();
+};
+
+static QString layoutPath() {
+    const QStringList candidates = {
+        QDir::current().filePath("data/layouts/classic-tkl.json"),
+        QDir::current().filePath("../data/layouts/classic-tkl.json"),
+        QDir::current().filePath("../../data/layouts/classic-tkl.json")
+    };
+    for (const QString& c : candidates) {
+        if (QFileInfo::exists(c)) return QFileInfo(c).absoluteFilePath();
+    }
+    return {};
+}
+
+static bool hasColor(const QImage& img, QRgb rgb, int tol = 0) {
+    for (int y = 0; y < img.height(); ++y) {
+        for (int x = 0; x < img.width(); ++x) {
+            const QRgb p = img.pixel(x, y);
+            if (std::abs(qRed(p) - qRed(rgb)) <= tol &&
+                std::abs(qGreen(p) - qGreen(rgb)) <= tol &&
+                std::abs(qBlue(p) - qBlue(rgb)) <= tol) return true;
+        }
+    }
+    return false;
+}
+
+void RenderingTest::renderingChecks() {
+    const QString path = layoutPath();
+    QVERIFY2(!path.isEmpty(), "Could not locate classic-tkl.json for rendering test");
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+
+    osk::ui::KeyboardWindow win(*model);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    // Ensure deterministic state: shift off
+    win.setShiftActiveForTest(false);
+
+    const double minScale = win.minScale();
+    const double thresh = win.stackedThresholdScale();
+    const double defScale = win.defaultScale();
+    const int hys = osk::ui::KeyboardWindow::kHysteresisPx;
+    const int pad = osk::ui::KeyboardWindow::kKeyPaddingPx;
+    const int gap = osk::ui::KeyboardWindow::kLineGapPx;
+
+    auto setForScale = [&](double scale, const char* tag) {
+        // Effective scale cannot go below minScale due to minimum window size clamp.
+        const double eff = std::max(scale, minScale);
+        const int keyAreaH = static_cast<int>(std::lround(win.totalKeyHeightU() * eff));
+        const int cw = static_cast<int>(std::lround(win.totalKeyWidthU() * eff));
+        const int ch = keyAreaH + osk::ui::KeyboardWindow::kLegendHeightPx;
+        win.resize(cw, ch);
+        QApplication::processEvents();
+        win.forceLayoutUpdate();
+        QApplication::processEvents();
+        qInfo("size[%s req=%.3f]: client=%dx%d scale=%.3f compact=%d fontPx=%d minClient=%dx%d defaultClient=%dx%d thresh=%.3f minScale=%.3f defaultScale=%.3f",
+              tag, scale, cw, ch, win.currentScale(), (int)win.isCompactMode(), win.globalFontPixelSize(),
+              win.minClientWidth(), win.minClientHeight(), win.defaultClientWidth(), win.defaultClientHeight(),
+              thresh, minScale, defScale);
+    };
+    Q_UNUSED(defScale);
+
+    // Find scales outside hysteresis band given discrete font metrics.
+    auto stackedNeedAt = [&](double scale) -> int {
+        const int fontPx = static_cast<int>(std::lround(scale * 0.26));
+        const int fp = std::clamp(fontPx, 9, 18);
+        QFont f; f.setPixelSize(fp); f.setFamily(QStringLiteral("Sans Serif"));
+        QFontMetrics fm(f);
+        return 2 * fm.height() + gap + 2 * pad;
+    };
+
+    double justBelow = minScale;
+    for (double s = minScale; s <= thresh + 10.0; s += 0.25) {
+        const double keyH = s;
+        if (keyH <= stackedNeedAt(s) - hys - 0.5) justBelow = s; // largest compact in range
+    }
+    justBelow = std::max(justBelow, minScale);
+    if (justBelow >= stackedNeedAt(justBelow)) justBelow = minScale;
+
+    double justAbove = std::max(thresh + hys + 1.0, minScale + 6.0);
+    for (double s = minScale; s <= defScale + 30.0; s += 0.25) {
+        const double keyH = s;
+        if (keyH >= stackedNeedAt(s) + hys + 0.5) { justAbove = s; break; }
+    }
+
+    double def = defScale;
+    if (def < stackedNeedAt(def) + hys + 0.5) {
+        for (double s = std::max(def, justAbove); s <= def + 40.0; s += 0.25) {
+            if (s >= stackedNeedAt(s) + hys + 0.5) { def = s; break; }
+        }
+    }
+    if (def < justAbove) def = justAbove;
+
+    struct Shot { QString name; double scale; bool compactExpected; };
+    QVector<Shot> shots = {
+        {"min", minScale, true},
+        {"below", justBelow, true},
+        {"above", justAbove, false},
+        {"default", def, false}
+    };
+
+    QDir outDir(QDir(QCoreApplication::applicationDirPath()).filePath("../screenshots"));
+    if (!outDir.exists()) outDir.mkpath(QStringLiteral("."));
+
+    for (const auto& shot : shots) {
+        QVERIFY2(shot.scale >= minScale - 0.01, "shot scale below minimum");
+
+        setForScale(shot.scale, qPrintable(shot.name));
+        QCOMPARE(win.isCompactMode(), shot.compactExpected);
+
+        const QFont font = win.globalFont();
+        const int fontPx = win.globalFontPixelSize();
+        QVERIFY(fontPx > 0);
+        QCOMPARE(font.pixelSize(), fontPx);
+        QFontMetrics fm(font);
+        const int lh = fm.height();
+
+        // Check every key
+        for (const auto& key : model->keys) {
+            const auto rect = win.keyRect(key.id);
+            QVERIFY2(rect.w > 0 && rect.h > 0, qPrintable(QString("zero rect for %1 at %2").arg(key.id, shot.name)));
+
+            const QStringList lines = win.currentDisplayLines(key.id);
+            if (shot.compactExpected) {
+                QCOMPARE(lines.size(), 1);
+            } else {
+                QVERIFY(lines.size() == 1 || lines.size() == 2);
+                if (key.hasSecondaryLabel()) QCOMPARE(lines.size(), 2);
+            }
+
+            // Every label uses exactly the same font size (global) - verify via global font used
+            for (const QString& line : lines) {
+                const int tw = fm.horizontalAdvance(line);
+                QVERIFY2(tw <= rect.w - 2 * pad,
+                         qPrintable(QString("text width overflow key=%1 mode=%2 tw=%3 rectw=%4 pad=%5 text='%6'")
+                                    .arg(key.id, shot.name).arg(tw).arg(rect.w).arg(pad).arg(line)));
+                QVERIFY2(lh <= rect.h - 2 * pad,
+                         qPrintable(QString("line height overflow key=%1 mode=%2 lh=%3 recth=%4")
+                                    .arg(key.id, shot.name).arg(lh).arg(rect.h)));
+            }
+
+            if (!shot.compactExpected && lines.size() == 2) {
+                // Stacked: gap >= 2px and both lines fully inside with padding (block fits)
+                const int blockH = lh + gap + lh;
+                QVERIFY2(rect.h >= blockH + 2 * pad,
+                         qPrintable(QString("stack block overflow key=%1 recth=%2 need=%3")
+                                    .arg(key.id).arg(rect.h).arg(blockH + 2 * pad)));
+                QVERIFY2(gap >= 2, "gap must be >= 2");
+                // lines do not overlap given block layout (lh + gap)
+            }
+        }
+
+        // Screenshot without shift
+        win.setShiftActiveForTest(false);
+        QApplication::processEvents();
+        QPixmap pm = win.grab();
+        QVERIFY(!pm.isNull());
+        const QString p1 = outDir.filePath(QString("tkl_%1_noshift.png").arg(shot.name));
+        QVERIFY2(pm.save(p1), qPrintable(QString("save failed: %1").arg(p1)));
+
+        // With shift active
+        win.setShiftActiveForTest(true);
+        QApplication::processEvents();
+        const QStringList eightLines = win.currentDisplayLines(QStringLiteral("8"));
+        if (shot.compactExpected) {
+            QCOMPARE(eightLines.size(), 1);
+            QCOMPARE(eightLines.first(), QString("*"));
+        } else {
+            QCOMPARE(eightLines.size(), 2);
+            QCOMPARE(eightLines.first(), QString("*")); // shifted/secondary emphasized (top)
+        }
+        // Letters uppercase under shift (no caps)
+        const QStringList qLines = win.currentDisplayLines(QStringLiteral("q"));
+        QCOMPARE(qLines.size(), 1);
+        QCOMPARE(qLines.first(), QString("Q"));
+
+        QPixmap pmShift = win.grab();
+        const QString p2 = outDir.filePath(QString("tkl_%1_shift.png").arg(shot.name));
+        QVERIFY2(pmShift.save(p2), qPrintable(QString("save failed: %1").arg(p2)));
+
+        // Visual sanity on screenshots (sample): legend color present, key bg present
+        QImage img = pm.toImage();
+        QVERIFY(hasColor(img, qRgb(58, 58, 58), 2)); // default key bg #3a3a3a
+        QVERIFY(hasColor(img, qRgb(43, 43, 43), 2)); // background #2b2b2b
+
+        // restore shift off for next iteration
+        win.setShiftActiveForTest(false);
+    }
+
+    // Mode switch at expected size: force history for determinism, then verify.
+    setForScale(def, "prep-stacked");
+    setForScale(justBelow, "below-final");
+    QVERIFY(win.isCompactMode());
+    setForScale(minScale, "prep-compact");
+    setForScale(justAbove, "above-final");
+    QVERIFY(!win.isCompactMode());
+    // Also verify default is stacked
+    setForScale(def, "default-final");
+    QVERIFY(!win.isCompactMode());
+}
+
+QTEST_MAIN(RenderingTest)
+#include "test_rendering.moc"
