@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QString>
 #include <QFont>
+#include <QTimer>
 #include <memory>
 
 #include "layout/LayoutModel.h"
@@ -35,6 +36,7 @@ class KeyboardWindow : public QMainWindow {
 public:
     explicit KeyboardWindow(const osk::layout::LayoutModel& model,
                             std::shared_ptr<osk::backend::InputBackend> backend = nullptr,
+                            osk::settings::SettingsManager* settings = nullptr,
                             QWidget* parent = nullptr);
 
     static constexpr int kLegendHeightPx = 24;
@@ -113,6 +115,8 @@ private:
     void updateRetryAffordance();
     void ensureVisibleOnScreen();
     void watchScreen(QScreen* screen);
+    void scheduleGeometrySave();
+    void saveGeometryNow();
     void setStatusText(const QString& text, bool transient = false);
 
     int fontPixelSizeForScale(double scale) const;
@@ -132,8 +136,11 @@ private:
 
     osk::layout::LayoutModel m_model;
     osk::controller::KeyboardController m_controller;
-    osk::settings::SettingsManager m_settings;
+    // Share the application's settings instance; tests or standalone use may own one.
+    std::unique_ptr<osk::settings::SettingsManager> m_ownedSettings;
+    osk::settings::SettingsManager* m_settings = nullptr;
     std::shared_ptr<osk::backend::InputBackend> m_backend;
+    QTimer m_saveTimer;
 
     QWidget* m_central = nullptr;
     QWidget* m_keyArea = nullptr;

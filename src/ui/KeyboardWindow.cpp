@@ -103,8 +103,19 @@ private:
 
 KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
                                std::shared_ptr<osk::backend::InputBackend> backend,
+                               osk::settings::SettingsManager* settings,
                                QWidget* parent)
-    : QMainWindow(parent), m_model(model), m_controller(this), m_settings(this), m_backend(std::move(backend)) {
+    : QMainWindow(parent), m_model(model), m_controller(this), m_backend(std::move(backend)) {
+    if (settings) {
+        m_settings = settings;
+    } else {
+        m_ownedSettings = std::make_unique<osk::settings::SettingsManager>(this);
+        m_settings = m_ownedSettings.get();
+    }
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(300);
+    connect(&m_saveTimer, &QTimer::timeout, this, &KeyboardWindow::saveGeometryNow);
+
     // Ensure closing the (only) window quits the application. Qt::Tool windows do not have
     // WA_QuitOnClose set by default, so without this the process could keep running after close.
     setAttribute(Qt::WA_QuitOnClose, true);
@@ -155,11 +166,11 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
 
     // Restore persisted position and size (clamped to at least minimum)
     const QPoint defaultPos(100, 100);
-    const QPoint pos = m_settings.loadWindowPosition(defaultPos);
+    const QPoint pos = m_settings->loadWindowPosition(defaultPos);
     move(pos);
 
     QSize sizeToApply(m_defaultClientW, m_defaultClientH);
-    const QSize saved = m_settings.loadWindowSize(sizeToApply);
+    const QSize saved = m_settings->loadWindowSize(sizeToApply);
     sizeToApply = saved.expandedTo(QSize(m_minClientW, m_minClientH));
     resize(sizeToApply);
 
@@ -316,9 +327,9 @@ void KeyboardWindow::applyPlatformWindowHints() {
 #ifdef HAVE_LAYERSHELLQT
         if (auto* wh = windowHandle()) {
             if (auto* lsw = LayerShellQt::Window::get(wh)) {
-                if (m_settings.hasOverlayMargins()) {
-                    m_layerMarginLeft = m_settings.loadOverlayMarginLeft(m_layerMarginLeft);
-                    m_layerMarginBottom = m_settings.loadOverlayMarginBottom(m_layerMarginBottom);
+                if (m_settings->hasOverlayMargins()) {
+                    m_layerMarginLeft = m_settings->loadOverlayMarginLeft(m_layerMarginLeft);
+                    m_layerMarginBottom = m_settings->loadOverlayMarginBottom(m_layerMarginBottom);
                 }
                 QScreen* screen = wh->screen() ? wh->screen() : QGuiApplication::primaryScreen();
                 const QSize screenSize = screen ? screen->availableGeometry().size() : QSize();
@@ -339,7 +350,7 @@ void KeyboardWindow::applyPlatformWindowHints() {
                 m_overlayRequestedTopLeft = QPoint(m_layerMarginLeft, screenSize.height() - m_layerMarginBottom - height());
                 m_overlayCommittedTopLeft = m_overlayRequestedTopLeft;
                 overlayPresent();
-                if (!m_selfCheckMode) m_settings.saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
+                if (!m_selfCheckMode) m_settings->saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
                 std::fprintf(stderr, "[att-osk] window=layer-shell overlay keyboard=none marginL=%d marginB=%d screen=%dx%d\n",
                              m_layerMarginLeft, m_layerMarginBottom, screenSize.width(), screenSize.height());
                 std::fflush(stderr);
@@ -533,7 +544,7 @@ void KeyboardWindow::continueDrag(const QPoint& globalPos, const QPoint& windowL
 void KeyboardWindow::finishDrag() {
     if (!m_dragging) return;
     m_dragging = false;
-    if (!m_selfCheckMode) m_settings.saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
+    if (!m_selfCheckMode) m_settings->saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
     if (debugKeysEnabled()) {
         std::fprintf(stderr, "[att-osk] drag end marginL=%d marginB=%d overlay=%d\n",
                      m_layerMarginLeft, m_layerMarginBottom, m_overlayActive ? 1 : 0);
@@ -582,8 +593,8 @@ void KeyboardWindow::showEvent(QShowEvent* event) {
 void KeyboardWindow::closeEvent(QCloseEvent* event) {
     // Save window position and size for clean shutdown/restore.
     if (!m_selfCheckMode) {
-        m_settings.saveWindowPosition(pos());
-        m_settings.saveWindowSize(size());
+        m_saveTimer.stop();
+        saveGeometryNow();
     }
     QMainWindow::closeEvent(event);
     // Ensure application exits when the window is closed (title bar / Alt+F4).
@@ -741,7 +752,7 @@ bool KeyboardWindow::eventFilter(QObject* watched, QEvent* event) {
 
 void KeyboardWindow::moveEvent(QMoveEvent* event) {
     QMainWindow::moveEvent(event);
-    if (!m_selfCheckMode && !m_geometryClampInProgress) m_settings.saveWindowPosition(pos());
+    if (!m_selfCheckMode && !m_geometryClampInProgress) scheduleGeometrySave();
 }
 
 void KeyboardWindow::resizeEvent(QResizeEvent* event) {
@@ -755,7 +766,7 @@ void KeyboardWindow::resizeEvent(QResizeEvent* event) {
         m_keyArea->setGeometry(0, kLegendHeightPx, w, keyHAvail);
         relayoutKeys();
     }
-    if (!m_selfCheckMode) m_settings.saveWindowSize(size());
+    if (!m_selfCheckMode) scheduleGeometrySave();
 }
 
 void KeyboardWindow::relayoutKeys() {
@@ -1516,6 +1527,20 @@ void KeyboardWindow::watchScreen(QScreen* screen) {
     connect(screen, &QScreen::geometryChanged, this, [this](const QRect&) {
         ensureVisibleOnScreen();
     });
+}
+
+void KeyboardWindow::scheduleGeometrySave() {
+    if (m_selfCheckMode || m_geometryClampInProgress) return;
+    m_saveTimer.start();
+}
+
+void KeyboardWindow::saveGeometryNow() {
+    if (m_selfCheckMode || !m_settings) return;
+    if (m_overlayActive) {
+        m_settings->saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
+    } else {
+        m_settings->saveWindowGeometry(pos(), size());
+    }
 }
 
 void KeyboardWindow::ensureVisibleOnScreen() {

@@ -174,7 +174,7 @@ int main(int argc, char* argv[]) {
         if (backend) backend->shutdown();
     });
 
-    osk::ui::KeyboardWindow window(*modelOpt, backend);
+    osk::ui::KeyboardWindow window(*modelOpt, backend, &settingsMgr);
     const bool selfCheck = app.arguments().contains(QStringLiteral("--self-check"));
     const bool selfCheckInject = app.arguments().contains(QStringLiteral("--self-check-inject"));
     if (!selfCheck && !selfCheckInject) {
