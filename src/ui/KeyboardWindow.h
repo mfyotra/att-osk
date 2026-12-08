@@ -110,6 +110,7 @@ private:
     osk::backend::KeyAction makeKeyAction(const osk::layout::LayoutKey& key) const;
     void syncBackendModifierState();
     void syncLockStateFromBackend();
+    void updateRetryAffordance();
     void setStatusText(const QString& text, bool transient = false);
 
     int fontPixelSizeForScale(double scale) const;

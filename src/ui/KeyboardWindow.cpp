@@ -130,7 +130,7 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     } else {
         m_baseStatusText = QStringLiteral("Can’t type right now");
     }
-    if (m_statusLabel) m_statusLabel->setText(m_baseStatusText);
+    updateRetryAffordance();
 
     // Dynamic status updates from backend (e.g. composite/portal state changes), if provided as QObject.
     if (m_backend) {
@@ -623,6 +623,7 @@ void KeyboardWindow::buildUi() {
     m_statusLabel = new QLabel(m_legendBar);
     m_statusLabel->setStyleSheet(QStringLiteral("color: #b0b0b0; font-size: 10px;"));
     m_statusLabel->setTextInteractionFlags(Qt::NoTextInteraction);
+    m_statusLabel->installEventFilter(this);
     legendLayout->addWidget(m_statusLabel);
 
     auto* closeBtn = new QLabel(QStringLiteral("✕"), m_legendBar);
@@ -669,6 +670,16 @@ bool KeyboardWindow::eventFilter(QObject* watched, QEvent* event) {
         if (m_overlayActive) {
             m_overlayCommittedTopLeft = m_overlayRequestedTopLeft;
         }
+    }
+
+    if (watched == m_statusLabel && event) {
+        // The status line doubles as a retry control when the portal needs a new grant.
+        if (event->type() == QEvent::MouseButtonPress) return true;
+        if (event->type() == QEvent::MouseButtonRelease) {
+            if (m_backend && m_backend->canRetry()) m_backend->retry();
+            return true;
+        }
+        return QMainWindow::eventFilter(watched, event);
     }
 
     if (watched && watched->objectName() == QLatin1String("oskCloseButton")) {
@@ -934,12 +945,21 @@ void KeyboardWindow::setStatusText(const QString& text, bool transient) {
     if (transient) {
         m_statusLabel->setText(text);
         QTimer::singleShot(4000, this, [this]() {
-            if (m_statusLabel) m_statusLabel->setText(m_baseStatusText);
+            if (m_statusLabel) updateRetryAffordance();
         });
     } else {
         m_baseStatusText = text;
-        m_statusLabel->setText(text);
+        updateRetryAffordance();
     }
+}
+
+void KeyboardWindow::updateRetryAffordance() {
+    if (!m_statusLabel) return;
+    const bool retry = m_backend && m_backend->canRetry();
+    m_statusLabel->setCursor(retry ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    m_statusLabel->setToolTip(retry ? QStringLiteral("Click to ask the desktop again") : QString());
+    m_statusLabel->setText(retry ? m_baseStatusText + QStringLiteral(" — click to retry")
+                                 : m_baseStatusText);
 }
 
 QString KeyboardWindow::queryActiveWindowInfo() const {
