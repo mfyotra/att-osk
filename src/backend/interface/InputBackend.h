@@ -62,6 +62,15 @@ public:
     // Safety net: release any modifier keys the backend currently holds/injected (e.g. on exit).
     virtual void releaseAllModifiers() {}
 
+    // Optional: report a lock state owned by the platform (for example the X11 server).
+    // `action` is a semantic lock action such as "Caps_Lock" or "Scroll_Lock". Returns true
+    // and writes *active when the backend can answer; false means the UI keeps its own state.
+    virtual bool queryLockState(const QString& action, bool* active) {
+        (void)action;
+        (void)active;
+        return false;
+    }
+
     // Clean shutdown hook (stop/join backend threads if any, release modifiers, close connections).
     // Default is safe for backends with no extra resources.
     virtual void shutdown() { releaseAllModifiers(); }

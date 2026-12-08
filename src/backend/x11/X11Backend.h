@@ -2,6 +2,7 @@
 
 #include "backend/interface/InputBackend.h"
 
+#include <QObject>
 #include <QString>
 
 struct _XDisplay;
@@ -9,12 +10,14 @@ typedef struct _XDisplay Display;
 struct xkb_context;
 struct xkb_keymap;
 struct xkb_state;
+class QSocketNotifier;
 
 namespace osk::backend::x11 {
 
-class X11Backend : public InputBackend {
+class X11Backend : public QObject, public InputBackend {
+    Q_OBJECT
 public:
-    X11Backend();
+    explicit X11Backend(QObject* parent = nullptr);
     ~X11Backend() override;
 
     BackendCapabilities probe() override;
@@ -36,8 +39,17 @@ public:
 
     InjectionResult canProduce(const KeyAction& key) const override;
 
+    bool queryLockState(const QString& action, bool* active) override;
+
     // Exposed for diagnostics (best-effort).
     bool isOpen() const { return m_display != nullptr; }
+
+signals:
+    // Emitted when the X server reports a lock-modifier change (ours or a physical keyboard).
+    void lockStatesChanged();
+
+private slots:
+    void processXEvents();
 
 private:
     struct Mapping {
@@ -54,6 +66,8 @@ private:
     void closeDisplay();
     bool initXkb();
     void cleanupXkb();
+    bool setupLockStateWatch();
+    void teardownLockStateWatch();
 
     Mapping resolveKey(const KeyAction& key) const;
     unsigned int keysymToKeycode(unsigned long keysym) const;
@@ -78,6 +92,8 @@ private:
     xkb_keymap* m_xkbKeymap = nullptr;
     xkb_state* m_xkbState = nullptr;
     int m_xkbDeviceId = -1;
+    int m_xkbEventBase = -1;
+    QSocketNotifier* m_stateNotifier = nullptr;
 
     BackendCapabilities m_caps;
 

@@ -19,6 +19,10 @@ CompositeBackend::CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
         connect(m_portal.get(), &wayland::PortalBackend::stateChanged,
                 this, &CompositeBackend::onPortalStateChanged);
     }
+    if (m_x11) {
+        connect(m_x11.get(), &x11::X11Backend::lockStatesChanged,
+                this, &CompositeBackend::lockStatesChanged);
+    }
     updateActiveAndStatus(QStringLiteral("init"));
 }
 
@@ -277,6 +281,11 @@ InjectionResult CompositeBackend::canProduce(const KeyAction& key) const {
     auto* ab = activeBackendForProduce();
     if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
     return ab->canProduce(key);
+}
+
+bool CompositeBackend::queryLockState(const QString& action, bool* active) {
+    auto* ab = activeBackend();
+    return ab && ab->queryLockState(action, active);
 }
 
 } // namespace osk::backend

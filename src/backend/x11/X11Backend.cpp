@@ -9,6 +9,8 @@
 
 #include <xkbcommon/xkbcommon.h>
 
+#include <QSocketNotifier>
+
 #include <cstdio>
 #include <cstring>
 
@@ -75,7 +77,7 @@ const char* pressReleaseStr(bool press) { return press ? "press" : "release"; }
 
 } // namespace
 
-X11Backend::X11Backend() = default;
+X11Backend::X11Backend(QObject* parent) : QObject(parent) {}
 
 X11Backend::~X11Backend() {
     // Safety net: release any modifier keys we may still be holding/injecting.
@@ -93,6 +95,7 @@ bool X11Backend::openDisplay() {
 }
 
 void X11Backend::closeDisplay() {
+    teardownLockStateWatch();
     if (m_display) {
         XCloseDisplay(m_display);
         m_display = nullptr;
@@ -112,6 +115,57 @@ void X11Backend::cleanupXkb() {
     if (m_xkbKeymap) { xkb_keymap_unref(m_xkbKeymap); m_xkbKeymap = nullptr; }
     if (m_xkbContext) { xkb_context_unref(m_xkbContext); m_xkbContext = nullptr; }
     m_xkbDeviceId = -1;
+}
+
+bool X11Backend::setupLockStateWatch() {
+    if (!m_display) return false;
+    int opcode = 0;
+    int eventBase = 0;
+    int errorBase = 0;
+    if (!XkbQueryExtension(m_display, &opcode, &eventBase, &errorBase, nullptr, nullptr)) return false;
+    m_xkbEventBase = eventBase;
+    // Ask the server to deliver lock-modifier changes on this connection, including changes made
+    // by a physical keyboard. The UI then mirrors the real state instead of guessing.
+    XkbSelectEvents(m_display, XkbUseCoreKbd, XkbStateNotifyMask, XkbStateNotifyMask);
+    if (!m_stateNotifier) {
+        m_stateNotifier = new QSocketNotifier(ConnectionNumber(m_display), QSocketNotifier::Read, this);
+        connect(m_stateNotifier, &QSocketNotifier::activated, this, &X11Backend::processXEvents);
+    }
+    return true;
+}
+
+void X11Backend::teardownLockStateWatch() {
+    delete m_stateNotifier;
+    m_stateNotifier = nullptr;
+    m_xkbEventBase = -1;
+}
+
+void X11Backend::processXEvents() {
+    if (!m_display || m_xkbEventBase < 0) return;
+    bool lockChanged = false;
+    while (XPending(m_display) > 0) {
+        XEvent ev;
+        XNextEvent(m_display, &ev);
+        if (ev.type == m_xkbEventBase) {
+            const auto* xkbEv = reinterpret_cast<const XkbEvent*>(&ev);
+            if (xkbEv->any.xkb_type == XkbStateNotify) lockChanged = true;
+        }
+    }
+    if (lockChanged) emit lockStatesChanged();
+}
+
+bool X11Backend::queryLockState(const QString& action, bool* active) {
+    if (!m_display || !active) return false;
+    const KeySym keysym = XStringToKeysym(action.toLatin1().constData());
+    if (keysym == NoSymbol) return false;
+    XkbStateRec state;
+    if (XkbGetState(m_display, XkbUseCoreKbd, &state) != Success) return false;
+    // Ask the active keymap which modifier this lock key toggles (Caps -> Lock, Scroll -> Mod3
+    // on most layouts). A keymap without a modifier for this keysym cannot be mirrored.
+    const unsigned int mask = XkbKeysymToModifiers(m_display, keysym);
+    if (mask == 0) return false;
+    *active = (state.locked_mods & mask) != 0;
+    return true;
 }
 
 BackendCapabilities X11Backend::probe() {
@@ -140,6 +194,9 @@ BackendCapabilities X11Backend::probe() {
     const bool xkbOk = initXkb();
     m_caps.canCheckActiveLayout = xkbOk; // false in part A (X11 core mapping fallback used)
     m_caps.supportsFocusPreservationHint = true; // best-effort via Qt/X11 hints; actual behavior must be observed
+
+    // Watch server lock state so the UI can mirror Caps/Scroll Lock instead of guessing.
+    setupLockStateWatch();
 
     m_caps.canInject = true;
     m_caps.statusMessage = QStringLiteral("X11/XTEST ready (XTest %1.%2). Key injection available for X11/Xwayland targets.")

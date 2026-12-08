@@ -41,11 +41,16 @@ public:
 
     InjectionResult canProduce(const KeyAction& key) const override;
 
+    // Forwards to the active backend; X11 reports the server state, the portal cannot.
+    bool queryLockState(const QString& action, bool* active) override;
+
     // Start background portal authorization flow if applicable (Wayland session + mode allows).
     void startAsync();
 
 signals:
     void backendStatusChanged(const QString& status);
+    // Lock-modifier state changed outside the app (for example a physical Caps Lock press).
+    void lockStatesChanged();
 
 private slots:
     void onPortalStateChanged(const QString& stateText);
