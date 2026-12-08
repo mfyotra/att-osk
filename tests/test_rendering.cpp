@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QImage>
+#include <QTemporaryDir>
 
 #include "layout/LayoutModel.h"
 #include "ui/KeyboardWindow.h"
@@ -12,18 +13,25 @@ class RenderingTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void renderingChecks();
+
+private:
+    QTemporaryDir m_configDir;
 };
 
+void RenderingTest::initTestCase() {
+    // Keep the test hermetic: KeyboardWindow owns a SettingsManager that would otherwise
+    // write to the real ~/.config/att-osk.
+    QVERIFY2(m_configDir.isValid(), "Could not create temporary config directory");
+    qputenv("XDG_CONFIG_HOME", m_configDir.path().toUtf8());
+}
+
 static QString layoutPath() {
-    const QStringList candidates = {
-        QDir::current().filePath("data/layouts/classic-tkl.json"),
-        QDir::current().filePath("../data/layouts/classic-tkl.json"),
-        QDir::current().filePath("../../data/layouts/classic-tkl.json")
-    };
-    for (const QString& c : candidates) {
-        if (QFileInfo::exists(c)) return QFileInfo(c).absoluteFilePath();
-    }
+#ifdef OSK_TEST_DATA_DIR
+    const QString path = QDir(QStringLiteral(OSK_TEST_DATA_DIR)).filePath("classic-tkl.json");
+    if (QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
+#endif
     return {};
 }
 

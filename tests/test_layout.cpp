@@ -15,15 +15,10 @@ private slots:
 };
 
 static QString layoutPath() {
-    // tests run from build dir or source context; try common relative locations
-    const QStringList candidates = {
-        QDir::current().filePath("data/layouts/classic-tkl.json"),
-        QDir::current().filePath("../data/layouts/classic-tkl.json"),
-        QDir::current().filePath("../../data/layouts/classic-tkl.json")
-    };
-    for (const QString& c : candidates) {
-        if (QFileInfo::exists(c)) return QFileInfo(c).absoluteFilePath();
-    }
+#ifdef OSK_TEST_DATA_DIR
+    const QString path = QDir(QStringLiteral(OSK_TEST_DATA_DIR)).filePath("classic-tkl.json");
+    if (QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
+#endif
     return {};
 }
 
