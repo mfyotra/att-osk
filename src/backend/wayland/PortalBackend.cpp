@@ -161,8 +161,6 @@ PortalBackend::~PortalBackend() {
 void PortalBackend::updateCaps() {
     // Capability reflects session authorization for injection.
     m_caps.limitations.clear();
-    m_caps.supportsFocusPreservationHint = false; // WM/compositor dependent; not controllable here
-    m_caps.canCheckActiveLayout = false; // keysym delivery; active layout mapping handled by compositor/backend (unverified per key)
 
     switch (m_state) {
     case PortalState::Idle:
@@ -178,7 +176,7 @@ void PortalBackend::updateCaps() {
     case PortalState::Authorized:
         m_caps.canInject = true;
         m_caps.statusMessage = QStringLiteral("Portal: authorized (RemoteDesktop, NotifyKeyboardKeysym)");
-        m_caps.limitations << QStringLiteral("Native Wayland injection via RemoteDesktop portal; behavior depends on compositor/target (user-verified for basic keysym on KDE Plasma 6.8.3 in spike).");
+        m_caps.limitations << QStringLiteral("Native Wayland injection via the RemoteDesktop portal; behavior depends on the compositor and target.");
         m_caps.limitations << QStringLiteral("Characters/symbols not representable as supported keysyms are reported unsupported (no remapping).");
         break;
     case PortalState::Denied:
@@ -485,7 +483,7 @@ if (debugBackendEnabled()) {
         if (hasRestore && m_settings && !restoreToken.isEmpty()) {
             m_settings->savePortalRestoreToken(restoreToken);
 if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] stored restore_token (persist/skip-on-next-launch behavior on KDE 6.8.3: to be observed)\n");
+    std::fprintf(stderr, "[PortalBackend] stored restore_token\n");
     std::fflush(stderr);
 }
         } else {

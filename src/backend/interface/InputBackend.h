@@ -10,8 +10,6 @@ namespace osk::backend {
 
 struct BackendCapabilities {
     bool canInject = false;
-    bool canCheckActiveLayout = false;
-    bool supportsFocusPreservationHint = false; // best-effort; actual behavior reported separately
     QString backendName;
     QString statusMessage; // truthful human-readable status/limitations
     QStringList limitations;

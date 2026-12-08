@@ -54,7 +54,7 @@ unsigned long keysymForAction(const QString& action) {
     if (a == "F10") return XK_F10;
     if (a == "F11") return XK_F11;
     if (a == "F12") return XK_F12;
-    // Not in part A scope (combos/nav injection), but harmless mapping
+    // Navigation and combination actions are not injected yet; the mapping is harmless.
     if (a == "Insert") return XK_Insert;
     if (a == "Delete") return XK_Delete;
     if (a == "Home") return XK_Home;
@@ -194,9 +194,6 @@ BackendCapabilities X11Backend::probe() {
         return m_caps;
     }
 
-    m_caps.canCheckActiveLayout = false; // symbol presence uses X11 core mapping
-    m_caps.supportsFocusPreservationHint = true; // best-effort via Qt/X11 hints; actual behavior must be observed
-
     // Watch server lock state so the UI can mirror Caps/Scroll Lock instead of guessing.
     setupLockStateWatch();
 
@@ -226,7 +223,7 @@ void X11Backend::applyWindowHints(uintptr_t nativeWindowId) {
     if (!m_display || nativeWindowId == 0) return;
     const Window w = static_cast<Window>(nativeWindowId);
 
-    // Attempt 1 (part A): Qt flags/attributes set in UI; here apply X11 hints on the keyboard window only.
+    // Qt sets its own window flags/attributes; these hints cover X11 WMs that ignore them.
     // WM_HINTS: InputHint = False (do not request focus/input) - best-effort.
     XWMHints wmHints;
     std::memset(&wmHints, 0, sizeof(wmHints));

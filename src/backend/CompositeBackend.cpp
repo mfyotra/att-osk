@@ -170,12 +170,8 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     if (ab) {
         const auto ac = ab->capabilities();
         m_caps.canInject = ac.canInject;
-        m_caps.canCheckActiveLayout = ac.canCheckActiveLayout;
-        m_caps.supportsFocusPreservationHint = ac.supportsFocusPreservationHint;
     } else {
         m_caps.canInject = false;
-        m_caps.canCheckActiveLayout = false;
-        m_caps.supportsFocusPreservationHint = x11If() ? x11If()->capabilities().supportsFocusPreservationHint : false;
     }
     m_caps.statusMessage = composeStatus();
 
