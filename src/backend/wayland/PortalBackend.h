@@ -37,6 +37,10 @@ public:
     bool isAuthorized() const { return m_state == PortalState::Authorized; }
     PortalState state() const { return m_state; }
 
+    // How long a newly granted permission should last. Default is session-only (persist_mode=1);
+    // pass true to request an indefinite grant (persist_mode=2) that the desktop may remember.
+    void setPersistPermission(bool persist);
+
     bool canRetry() const override;
     void retry() override;
 
@@ -128,7 +132,8 @@ private:
     QString m_reqToken;
     QString m_expectedRequest;
     QString m_expectedSession;
-    int m_persistModeUsed = 2; // attempt 1: persist_mode=2
+    int m_persistModeUsed = 1; // session-only unless persist was requested
+    int m_persistModeRequested = 1;
     bool m_restoreTokenWasProvided = false;
     bool m_tokenRetryUsed = false;
 };

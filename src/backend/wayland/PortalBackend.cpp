@@ -205,6 +205,10 @@ void PortalBackend::setState(PortalState s, const QString& detail) {
     emit stateChanged(text);
 }
 
+void PortalBackend::setPersistPermission(bool persist) {
+    m_persistModeRequested = persist ? 2 : 1;
+}
+
 void PortalBackend::failSetup(const QString& detail) {
     // A failed setup step must not leave a half-open session or a stale phase behind.
     closeSession();
@@ -340,7 +344,7 @@ void PortalBackend::startSelectDevices() {
     QVariantMap opts;
     opts.insert(QStringLiteral("handle_token"), m_reqToken);
     opts.insert(QStringLiteral("types"), QVariant::fromValue(uint32_t(kKeyboardDevice)));
-    m_persistModeUsed = 2;
+    m_persistModeUsed = m_persistModeRequested;
     opts.insert(QStringLiteral("persist_mode"), QVariant::fromValue(uint32_t(m_persistModeUsed)));
     const QString restore = m_settings ? m_settings->loadPortalRestoreToken() : QString();
     m_restoreTokenWasProvided = !restore.isEmpty();
@@ -352,7 +356,7 @@ void PortalBackend::startSelectDevices() {
         }
     } else {
         if (debugBackendEnabled()) {
-            std::fprintf(stderr, "[PortalBackend] SelectDevices: no stored restore_token, persist_mode=2 requested\n");
+            std::fprintf(stderr, "[PortalBackend] SelectDevices: no stored restore_token, persist_mode=%d requested\n", m_persistModeUsed);
             std::fflush(stderr);
         }
     }
@@ -363,8 +367,8 @@ void PortalBackend::startSelectDevices() {
         return;
     }
     if (debugBackendEnabled()) {
-        std::fprintf(stderr, "[PortalBackend] CALL SelectDevices session=%s types=1 persist_mode=2 expectedRequest=%s\n",
-                     m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
+        std::fprintf(stderr, "[PortalBackend] CALL SelectDevices session=%s types=1 persist_mode=%d expectedRequest=%s\n",
+                     m_sessionHandle.toUtf8().constData(), m_persistModeUsed, m_expectedRequest.toUtf8().constData());
         std::fflush(stderr);
     }
     callSetupAsync(QStringLiteral("SelectDevices"),

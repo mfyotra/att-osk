@@ -15,8 +15,8 @@ session, Xwayland present, 1920x1080.
   app-internal because the portal does not report server lock state.
 - **Wayland window:** layer-shell overlay stays above, takes no keyboard focus, and is
   moved with the drag bar.
-- **Persistence:** a portal restore token returned by KDE is stored and accepted on the
-  next launch. `att-osk.conf` is `0600`, its directory `0700`.
+- **Persistence:** with `--portal-persist`, a portal restore token returned by KDE is
+  stored and accepted on the next launch. `att-osk.conf` is `0600`, its directory `0700`.
 - **Build and checks:** `ctest` passes (2/2) and `tools/check-requirements.sh` passes.
 
 ## KDE setup used in testing

@@ -122,10 +122,14 @@ int main(int argc, char* argv[]) {
     const QCommandLineOption checkLayoutOption(
         QStringLiteral("check-layout"),
         QStringLiteral("Print the resolved layout path and key count, then exit."));
+    const QCommandLineOption portalPersistOption(
+        QStringLiteral("portal-persist"),
+        QStringLiteral("Ask the desktop to remember the portal grant across launches."));
     parser.addOption(backendOption);
     parser.addOption(selfCheckOption);
     parser.addOption(selfCheckInjectOption);
     parser.addOption(checkLayoutOption);
+    parser.addOption(portalPersistOption);
     parser.process(app);
 
     // Advanced, one-run backend override. On Wayland, auto is portal-only; use --backend=x11
@@ -193,6 +197,7 @@ int main(int argc, char* argv[]) {
     x11Backend = std::make_shared<osk::backend::x11::X11Backend>();
 #endif
     auto portalBackend = std::make_shared<osk::backend::wayland::PortalBackend>(&settingsMgr);
+    if (parser.isSet(portalPersistOption)) portalBackend->setPersistPermission(true);
     auto composite = std::make_shared<osk::backend::CompositeBackend>(x11Backend, portalBackend);
     std::shared_ptr<osk::backend::InputBackend> backend = composite;
 

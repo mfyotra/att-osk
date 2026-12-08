@@ -63,10 +63,11 @@ applications. The prompt comes from your desktop's portal, not from att-osk.
 - **Grant it:** att-osk can send key events to other applications.
 - **Decline it:** att-osk cannot type into other applications, and its status line says so.
 
-Both answers are valid. att-osk requests the keyboard device only. It asks the portal to
-keep the permission until you revoke it (`persist_mode=2`) and stores the restore token
-if your desktop returns one. Deleting the config file removes att-osk's stored token;
-revoke the grant in your desktop's privacy or portal settings as well.
+Both answers are valid. att-osk requests the keyboard device only. By default it asks for
+a grant that lasts until att-osk exits (`persist_mode=1`). With `--portal-persist` it asks
+the desktop to remember the grant (`persist_mode=2`) and stores the restore token if your
+desktop returns one. Deleting the config file removes att-osk's stored token; revoke the
+grant in your desktop's privacy or portal settings as well.
 
 On KDE Plasma 6.8 (the version tested here), the prompt includes a checkbox,
 "Allow the application to do this without asking next time". It appears because att-osk
