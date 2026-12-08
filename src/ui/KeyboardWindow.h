@@ -111,6 +111,8 @@ private:
     void syncBackendModifierState();
     void syncLockStateFromBackend();
     void updateRetryAffordance();
+    void ensureVisibleOnScreen();
+    void watchScreen(QScreen* screen);
     void setStatusText(const QString& text, bool transient = false);
 
     int fontPixelSizeForScale(double scale) const;
@@ -175,6 +177,7 @@ private:
     int m_overlayPresents = 0;
     int m_paints = 0;
     bool m_selfCheckMode = false;
+    bool m_geometryClampInProgress = false;
 };
 
 } // namespace osk::ui

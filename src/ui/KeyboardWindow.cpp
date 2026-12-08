@@ -164,6 +164,19 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     resize(sizeToApply);
 
     relayoutKeys();
+
+    // Keep the window reachable when monitors are added, removed, or resized.
+    for (auto* s : QGuiApplication::screens()) watchScreen(s);
+    if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        connect(guiApp, &QGuiApplication::screenAdded, this, [this](QScreen* s) {
+            watchScreen(s);
+            ensureVisibleOnScreen();
+        });
+        connect(guiApp, &QGuiApplication::screenRemoved, this, [this](QScreen*) {
+            ensureVisibleOnScreen();
+        });
+    }
+    ensureVisibleOnScreen();
 }
 
 int KeyboardWindow::fontPixelSizeForScale(double scale) const {
@@ -308,7 +321,7 @@ void KeyboardWindow::applyPlatformWindowHints() {
                     m_layerMarginBottom = m_settings.loadOverlayMarginBottom(m_layerMarginBottom);
                 }
                 QScreen* screen = wh->screen() ? wh->screen() : QGuiApplication::primaryScreen();
-                const QSize screenSize = screen ? screen->size() : QSize();
+                const QSize screenSize = screen ? screen->availableGeometry().size() : QSize();
                 const int keepVisibleX = oskMinKeepVisible(this, m_legendBar);
                 m_layerMarginLeft = oskClampOverlayMargin(m_layerMarginLeft, screenSize.width(), width(), keepVisibleX);
                 // The drag bar is at the top: keep the whole window on screen when it fits so the
@@ -401,7 +414,7 @@ QPoint KeyboardWindow::overlayTopLeftFromMargins() const {
     QScreen* screen = nullptr;
     if (auto* wh = windowHandle()) screen = wh->screen();
     if (!screen) screen = QGuiApplication::primaryScreen();
-    const int screenH = screen ? screen->size().height() : 0;
+    const int screenH = screen ? screen->availableGeometry().height() : 0;
     return QPoint(m_layerMarginLeft, screenH - m_layerMarginBottom - height());
 }
 
@@ -413,7 +426,7 @@ bool KeyboardWindow::applyOverlayTopLeft(const QPoint& target, const char* sourc
         QScreen* screen = nullptr;
         if (auto* wh = windowHandle()) screen = wh->screen();
         if (!screen) screen = QGuiApplication::primaryScreen();
-        const QSize screenSize = screen ? screen->size() : QSize();
+        const QSize screenSize = screen ? screen->availableGeometry().size() : QSize();
         if (screenSize.width() <= 0 || screenSize.height() <= 0) return false;
 
         const int h = std::max(1, height());
@@ -563,6 +576,7 @@ void KeyboardWindow::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
     // Ensure native window exists, then apply backend/platform hints (e.g. X11 WM hints)
     applyPlatformWindowHints();
+    ensureVisibleOnScreen();
 }
 
 void KeyboardWindow::closeEvent(QCloseEvent* event) {
@@ -727,7 +741,7 @@ bool KeyboardWindow::eventFilter(QObject* watched, QEvent* event) {
 
 void KeyboardWindow::moveEvent(QMoveEvent* event) {
     QMainWindow::moveEvent(event);
-    if (!m_selfCheckMode) m_settings.saveWindowPosition(pos());
+    if (!m_selfCheckMode && !m_geometryClampInProgress) m_settings.saveWindowPosition(pos());
 }
 
 void KeyboardWindow::resizeEvent(QResizeEvent* event) {
@@ -1492,6 +1506,46 @@ void KeyboardWindow::syncLockStateFromBackend() {
             m_controller.setLockActive(key.id, active);
         }
     }
+}
+
+void KeyboardWindow::watchScreen(QScreen* screen) {
+    if (!screen) return;
+    connect(screen, &QScreen::availableGeometryChanged, this, [this](const QRect&) {
+        ensureVisibleOnScreen();
+    });
+    connect(screen, &QScreen::geometryChanged, this, [this](const QRect&) {
+        ensureVisibleOnScreen();
+    });
+}
+
+void KeyboardWindow::ensureVisibleOnScreen() {
+    // The layer-shell path positions itself through margins; only non-overlay windows move here.
+    if (m_overlayActive) return;
+
+    QScreen* screen = nullptr;
+    if (auto* wh = windowHandle()) screen = wh->screen();
+    if (!screen) screen = QGuiApplication::screenAt(frameGeometry().center());
+    if (!screen) screen = QGuiApplication::primaryScreen();
+    if (!screen) return;
+
+    const QRect avail = screen->availableGeometry();
+    if (avail.isEmpty()) return;
+
+    m_geometryClampInProgress = true;
+    QSize target = size().boundedTo(avail.size());
+    target = target.expandedTo(minimumSize());
+    if (target != size()) resize(target);
+
+    // Keep the drag bar reachable instead of forcing the whole window on screen.
+    const int keep = std::min(oskMinKeepVisible(this, m_legendBar), target.width());
+    const int barH = m_legendBar ? std::max(0, m_legendBar->height()) : 0;
+    const int keepH = std::min(barH > 0 ? barH : target.height(), target.height());
+    const int maxX = avail.left() + std::max(0, avail.width() - keep);
+    const int maxY = avail.top() + std::max(0, avail.height() - keepH);
+    const QPoint clamped(std::clamp(x(), avail.left(), maxX),
+                         std::clamp(y(), avail.top(), maxY));
+    if (clamped != pos()) move(clamped);
+    m_geometryClampInProgress = false;
 }
 
 void KeyboardWindow::onBackendStatusChanged(const QString& status) {
