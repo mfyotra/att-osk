@@ -138,6 +138,8 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
             // Connect by name to avoid backend-specific headers in UI (keeps UI free of X11/Wayland/DBus headers).
             QObject::connect(obj, SIGNAL(backendStatusChanged(QString)),
                              this, SLOT(onBackendStatusChanged(QString)));
+            QObject::connect(obj, SIGNAL(lockStatesChanged()),
+                             this, SLOT(onBackendLockStatesChanged()));
         }
     }
 
@@ -147,6 +149,9 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
             this, &KeyboardWindow::onControllerModifierStateChanged);
     connect(&m_controller, &osk::controller::KeyboardController::lockStateChanged,
             this, &KeyboardWindow::onControllerLockStateChanged);
+
+    // Start from the real platform lock state when the backend can report it (X11).
+    syncLockStateFromBackend();
 
     // Restore persisted position and size (clamped to at least minimum)
     const QPoint defaultPos(100, 100);
@@ -1325,6 +1330,7 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
     // see the effective modifier state for this key press.
     // Sticky modifier keys (Shift/Ctrl/Alt/Super): backend will NOT inject an immediate tap; it
     // brackets them around subsequent target keys (and logs "NO XTest tap").
+    bool skipLockToggle = false;
     if (m_backend && m_backend->capabilities().canInject) {
         // Effective states if this press toggles a sticky modifier/lock (controller applies on press)
         using MS = osk::controller::ModifierState;
@@ -1361,7 +1367,21 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
         } else if (!res.ok && !res.message.isEmpty()) {
             setStatusText(QStringLiteral("Couldn’t type that key"), true);
         }
+
+        // Lock keys: the X11 server owns the state. Mirror it when the backend can report it,
+        // and never latch the UI after a failed press. The portal cannot report, so it keeps
+        // the app-internal toggle (documented as app-only).
+        if (key.kind == osk::layout::KeyKind::Lock && key.toggleLock) {
+            bool active = false;
+            if (res.ok && m_backend->queryLockState(key.action, &active)) {
+                m_controller.setLockActive(id, active);
+                skipLockToggle = true;
+            } else if (!res.ok) {
+                skipLockToggle = true;
+            }
+        }
     } else {
+        if (key.kind == osk::layout::KeyKind::Lock && key.toggleLock) skipLockToggle = true;
         if (debugKeysEnabled()) {
             const QString why = m_backend ? m_backend->capabilities().statusMessage : QStringLiteral("no-backend");
             std::fprintf(stderr, "keyclick dropped key=%s phase=press reason=backend-not-injecting status=\"%s\"\n",
@@ -1370,7 +1390,7 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
         }
     }
 
-    m_controller.onKeyPressed(id);
+    m_controller.onKeyPressed(id, skipLockToggle);
     syncBackendModifierState();
 }
 
@@ -1434,6 +1454,23 @@ void KeyboardWindow::onControllerLockStateChanged(const QString& id, bool /*acti
     if (id == QLatin1String("capslock")) {
         syncBackendModifierState();
         updateAllKeyLabelsAndVisuals();
+    }
+}
+
+void KeyboardWindow::onBackendLockStatesChanged() {
+    syncLockStateFromBackend();
+}
+
+void KeyboardWindow::syncLockStateFromBackend() {
+    if (!m_backend) return;
+    // Only lock keys whose state lives outside the app (X11) answer; the portal returns false
+    // and keeps its app-internal indicator.
+    for (const auto& key : m_model.keys) {
+        if (key.kind != osk::layout::KeyKind::Lock || !key.toggleLock) continue;
+        bool active = false;
+        if (m_backend->queryLockState(key.action, &active)) {
+            m_controller.setLockActive(key.id, active);
+        }
     }
 }
 

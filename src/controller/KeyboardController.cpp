@@ -39,7 +39,7 @@ void KeyboardController::registerKey(const QString& id, bool isModifier, bool st
     }
 }
 
-void KeyboardController::onKeyPressed(const QString& id) {
+void KeyboardController::onKeyPressed(const QString& id, bool skipLockToggle) {
     if (m_pressed.contains(id)) return;
     m_pressed.insert(id);
     emit keyStateChanged(id);
@@ -47,6 +47,9 @@ void KeyboardController::onKeyPressed(const QString& id) {
     const KeyInfo info = m_keyInfo.value(id);
 
     if (info.isLock && info.toggleLock) {
+        // The platform may own this lock (X11 server state): do not guess a toggle. The UI
+        // mirrors the platform value instead; see KeyboardWindow::handleKeyPress.
+        if (skipLockToggle) return;
         const bool current = m_lockState.value(id, false);
         setLockActive(id, !current);
         return;

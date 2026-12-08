@@ -83,6 +83,7 @@ private slots:
     void onControllerModifierStateChanged(const QString& id, int state);
     void onControllerLockStateChanged(const QString& id, bool active);
     void onBackendStatusChanged(const QString& status);
+    void onBackendLockStatesChanged();
 
 private:
     friend class KeyWidget;
@@ -108,6 +109,7 @@ private:
 
     osk::backend::KeyAction makeKeyAction(const osk::layout::LayoutKey& key) const;
     void syncBackendModifierState();
+    void syncLockStateFromBackend();
     void setStatusText(const QString& text, bool transient = false);
 
     int fontPixelSizeForScale(double scale) const;

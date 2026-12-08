@@ -21,12 +21,15 @@ public:
 
     void registerKey(const QString& id, bool isModifier, bool stickyEligible, bool isLock, bool toggleLock);
 
-    void onKeyPressed(const QString& id);
+    void onKeyPressed(const QString& id, bool skipLockToggle = false);
     void onKeyReleased(const QString& id);
 
     bool isPressed(const QString& id) const;
     ModifierState modifierState(const QString& id) const;
     bool isLockActive(const QString& id) const;
+
+    // Update a lock indicator from a platform state (no synthetic key press).
+    void setLockActive(const QString& id, bool active);
 
 signals:
     void keyStateChanged(const QString& id);
@@ -35,7 +38,6 @@ signals:
 
 private:
     void setModifierState(const QString& id, ModifierState state);
-    void setLockActive(const QString& id, bool active);
     void clearLatchedModifiers();
 
     struct KeyInfo {

@@ -131,6 +131,7 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     } else if (modeAllowsPortal() && portalUsableState) {
         newActive = Active::Portal;
     }
+    const bool activeChanged = (m_active != newActive);
     m_active = newActive;
 
     if (qEnvironmentVariableIntValue("OSK_DEBUG_BACKEND") == 1
@@ -196,6 +197,9 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
         m_lastEmittedStatus = m_caps.statusMessage;
         emit backendStatusChanged(m_caps.statusMessage);
     }
+
+    // The UI mirrors lock state only while X11 is active. Tell it to re-read when that changes.
+    if (activeChanged && m_active == Active::X11) emit lockStatesChanged();
 }
 
 void CompositeBackend::onPortalStateChanged(const QString& /*stateText*/) {
