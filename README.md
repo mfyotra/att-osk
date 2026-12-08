@@ -127,17 +127,20 @@ cat "${XDG_CONFIG_HOME:-$HOME/.config}/att-osk/att-osk.conf"
 #    the signal socketpair and the D-Bus session bus.
 strace -f -e trace=network ./build/att-osk
 
-# 6. Local behavioural self-check.
+# 6. Local behavioural self-check (does not inject a key).
 ./build/att-osk --self-check
 ```
 
 On Wayland, `--self-check` uses the same portal permission prompt as a normal run.
 Without the grant, the check reports that it cannot inject.
 
+`--self-check` never types into the focused window. To exercise the real injection path
+deliberately, use `--self-check-inject` (it types a single key into the focused window).
+
 `tools/check-requirements.sh` runs the build, the tests, a static scan for
 network/telemetry, clipboard, privileged-device and autostart patterns, and a runtime
 self-check. On Wayland it fails if the default `auto` mode selects X11 instead of the
-portal.
+portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 
 ## Limitations and threat model (plain)
 

@@ -63,8 +63,9 @@ public:
     void setShiftActiveForTest(bool latched); // for deterministic visual/logic tests
     void forceLayoutUpdate() { relayoutKeys(); }
 
-    // Self-check support (no typed content logged). Returns true only if basic no-focus-steal checks pass.
-    bool runSelfCheck(QString* reason);
+    // Self-check support (no typed content logged). By default it never injects a key; pass
+    // inject=true (the --self-check-inject flag) to exercise the real injection path.
+    bool runSelfCheck(QString* reason, bool inject = false);
 
 protected:
     bool event(QEvent* event) override;

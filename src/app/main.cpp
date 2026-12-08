@@ -171,7 +171,8 @@ int main(int argc, char* argv[]) {
 
     osk::ui::KeyboardWindow window(*modelOpt, backend);
     const bool selfCheck = app.arguments().contains(QStringLiteral("--self-check"));
-    if (!selfCheck) {
+    const bool selfCheckInject = app.arguments().contains(QStringLiteral("--self-check-inject"));
+    if (!selfCheck && !selfCheckInject) {
         window.show();
     }
 
@@ -179,9 +180,9 @@ int main(int argc, char* argv[]) {
     installUnixSignalHandlers(&app);
 #endif
 
-    if (selfCheck) {
+    if (selfCheck || selfCheckInject) {
         QString reason;
-        const bool ok = window.runSelfCheck(&reason);
+        const bool ok = window.runSelfCheck(&reason, selfCheckInject);
         // Ensure clean shutdown.
         QCoreApplication::processEvents();
         if (backend) backend->shutdown();

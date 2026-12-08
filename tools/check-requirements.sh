@@ -3,8 +3,23 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
-LOG="${LOG:-/tmp/opencode/att-osk-check.log}"
+# Keep the log private and off shared /tmp paths. The log can contain backend diagnostics.
+umask 077
+if [[ -z "${LOG:-}" ]]; then
+  LOG_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+  LOG="$(mktemp -p "$LOG_DIR" att-osk-check.XXXXXX.log)"
+fi
 RETRY="${1:-}"
+
+IS_WAYLAND=0
+if [[ "${XDG_SESSION_TYPE:-}" == "wayland" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+  IS_WAYLAND=1
+fi
+
+if ! command -v rg >/dev/null 2>&1; then
+  echo "[check] FAIL: ripgrep (rg) is required" >&2
+  exit 1
+fi
 
 run_once() {
   local status=0
@@ -45,11 +60,16 @@ run_once() {
   fi
 
   echo "[check] runtime self-check" | tee -a "$LOG"
-  # Run real app self-check. Uses local logs only; no typed text.
-  if [[ "${XDG_SESSION_TYPE:-}" == "wayland" || -n "${WAYLAND_DISPLAY:-}" ]]; then
-    QT_QPA_PLATFORM=wayland OSK_DEBUG_BACKEND=1 OSK_DEBUG_KEYS=1 timeout 15 "$BUILD_DIR/att-osk" --self-check >>"$LOG" 2>&1 || status=$?
+  # Default self-check is non-injecting: it must not type into the focused window.
+  # Set CHECK_INJECT=1 to exercise the real injection path (this deliberately types a key).
+  self_check_args=(--self-check)
+  if [[ "${CHECK_INJECT:-0}" == "1" ]]; then
+    self_check_args+=(--self-check-inject)
+  fi
+  if [[ "$IS_WAYLAND" == "1" ]]; then
+    QT_QPA_PLATFORM=wayland OSK_DEBUG_BACKEND=1 timeout 15 "$BUILD_DIR/att-osk" "${self_check_args[@]}" >>"$LOG" 2>&1 || status=$?
   else
-    QT_QPA_PLATFORM=offscreen OSK_DEBUG_BACKEND=1 OSK_DEBUG_KEYS=1 timeout 15 "$BUILD_DIR/att-osk" --self-check >>"$LOG" 2>&1 || status=$?
+    QT_QPA_PLATFORM=offscreen OSK_DEBUG_BACKEND=1 timeout 15 "$BUILD_DIR/att-osk" "${self_check_args[@]}" >>"$LOG" 2>&1 || status=$?
   fi
 
   if [[ $status -ne 0 ]]; then
@@ -71,10 +91,12 @@ run_once() {
     echo "[check] FAIL: selfcheck did not pass (see $LOG)" | tee -a "$LOG"
     return 1
   fi
-  # Injection must have produced an ok result (x11 keyevent reply=ok or portal NotifyKeyboardKeysym sent).
-  if ! rg -q "keyevent .*reply=ok|NotifyKeyboardKeysym" "$LOG"; then
-    echo "[check] FAIL: no successful injection evidence (see $LOG)" | tee -a "$LOG"
-    return 1
+  # Injection evidence is required only when injection was explicitly requested.
+  if [[ "${CHECK_INJECT:-0}" == "1" ]]; then
+    if ! rg -q "keyevent .*reply=ok|NotifyKeyboardKeysym .*reply=ok" "$LOG"; then
+      echo "[check] FAIL: no successful injection evidence (see $LOG)" | tee -a "$LOG"
+      return 1
+    fi
   fi
   # Movability: dragging must move the overlay DURING the drag (never release/click-only),
   # and the move must actually be committed/presented, not just update internal state.
@@ -89,7 +111,7 @@ run_once() {
     return 1
   fi
   # On Wayland a margin change only moves a layer-shell surface when the surface is committed.
-  if rg -q "selfcheck platform=wayland" "$LOG"; then
+  if [[ "$IS_WAYLAND" == "1" ]]; then
     # Secure default: on Wayland, auto must use the portal, never the X11 fallback.
     # (X11 is only allowed as an explicit opt-in via OSK_BACKEND=x11, which this gate does not set.)
     if ! rg -q "backend active=portal" "$LOG"; then
@@ -101,18 +123,18 @@ run_once() {
       return 1
     fi
     # Require evidence that a repaint (and therefore a commit) happened during the drag.
-    if ! rg -q "selfcheck drag live=1 repainted=1" "$LOG"; then
+    if ! rg -q "selfcheck drag live=1 .*repainted=1" "$LOG"; then
       echo "[check] FAIL: Wayland drag not committed/repainted during drag (see $LOG)" | tee -a "$LOG"
       return 1
     fi
     # The Wayland drag is computed from pointer-inside-window coordinates, because global pointer
     # positions become stale once the layer surface moves.
-    if ! rg -q "drag live source=local" "$LOG"; then
+    if ! rg -q "selfcheck drag live=1 source=local" "$LOG"; then
       echo "[check] FAIL: Wayland drag not using pointer-local coordinates (see $LOG)" | tee -a "$LOG"
       return 1
     fi
     # Regression guard: the move must be applied+presented during the drag.
-    if ! rg -q "drag apply .*presented=1" "$LOG"; then
+    if ! rg -q "selfcheck drag live=1 .*presented=1" "$LOG"; then
       echo "[check] FAIL: drag apply/present marker missing (see $LOG)" | tee -a "$LOG"
       return 1
     fi
@@ -122,7 +144,7 @@ run_once() {
       return 1
     fi
   else
-    if ! rg -q "drag live source=global" "$LOG"; then
+    if ! rg -q "selfcheck drag live=1 source=global" "$LOG"; then
       echo "[check] FAIL: live drag source marker missing (see $LOG)" | tee -a "$LOG"
       return 1
     fi

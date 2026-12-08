@@ -958,7 +958,7 @@ static bool oskSelfCheckOnScreen(const QRect& frame, const QRect& screenGeom, in
     return visiblePart.width() >= needW && visiblePart.height() >= needH;
 }
 
-bool KeyboardWindow::runSelfCheck(QString* reason) {
+bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
     // Never overwrite the user's saved position/settings while running the gate.
     m_selfCheckMode = true;
     auto fail = [&](const QString& msg) {
@@ -994,17 +994,20 @@ bool KeyboardWindow::runSelfCheck(QString* reason) {
     if (!visible) return fail(QStringLiteral("window-not-visible"));
     if (!onScreen) return fail(QStringLiteral("window-offscreen"));
 
-    // Pick a safe key: prefer 'a' then first char key.
+    // Pick a safe key: prefer id "a" then the first char key. Only needed when injection is
+    // requested; a non-injecting self-check does not require a key.
     QString keyId;
-    for (const auto& k : m_model.keys) {
-        if (k.kind == osk::layout::KeyKind::Char && k.action == QLatin1String("a")) { keyId = k.id; break; }
-    }
-    if (keyId.isEmpty()) {
+    if (inject) {
         for (const auto& k : m_model.keys) {
-            if (k.kind == osk::layout::KeyKind::Char) { keyId = k.id; break; }
+            if (k.id == QLatin1String("a")) { keyId = k.id; break; }
         }
+        if (keyId.isEmpty()) {
+            for (const auto& k : m_model.keys) {
+                if (k.kind == osk::layout::KeyKind::Char) { keyId = k.id; break; }
+            }
+        }
+        if (keyId.isEmpty()) return fail(QStringLiteral("no-char-key"));
     }
-    if (keyId.isEmpty()) return fail(QStringLiteral("no-char-key"));
 
     // Wait briefly for backend to become ready (permission may restore from saved token).
     {
@@ -1018,23 +1021,32 @@ bool KeyboardWindow::runSelfCheck(QString* reason) {
             wait.exec();
         }
     }
-    const bool injectedBefore = m_backend && m_backend->capabilities().canInject;
+    const bool backendReady = m_backend && m_backend->capabilities().canInject;
     if (debugKeysEnabled()) {
-        std::fprintf(stderr, "[att-osk] selfcheck platform=%s visible=%d activeWindow=%d canInject=%d key=%s\n",
-                     platform.toUtf8().constData(), visible ? 1 : 0, active ? 1 : 0, injectedBefore ? 1 : 0, keyId.toUtf8().constData());
+        std::fprintf(stderr, "[att-osk] selfcheck platform=%s visible=%d activeWindow=%d canInject=%d key=%s inject=%d\n",
+                     platform.toUtf8().constData(), visible ? 1 : 0, active ? 1 : 0, backendReady ? 1 : 0,
+                     keyId.toUtf8().constData(), inject ? 1 : 0);
         std::fflush(stderr);
     }
 
-    // Simulate a real click path.
-    handleKeyPress(keyId);
-    QCoreApplication::processEvents();
-    handleKeyRelease(keyId);
-    QCoreApplication::processEvents();
+    // Default self-check must never type into the focused window. Injection is an explicit opt-in
+    // (--self-check-inject) and is skipped when no backend is ready.
+    bool injected = false;
+    if (inject && backendReady) {
+        handleKeyPress(keyId);
+        QCoreApplication::processEvents();
+        handleKeyRelease(keyId);
+        QCoreApplication::processEvents();
+        injected = true;
+    }
     // Allow async backend (portal) a moment to settle.
     QEventLoop settle;
     QTimer::singleShot(200, &settle, &QEventLoop::quit);
     settle.exec();
     QCoreApplication::processEvents();
+    std::fprintf(stderr, "[att-osk] selfcheck injection=%s\n",
+                 !inject ? "off" : (injected ? "done" : "skipped-not-ready"));
+    std::fflush(stderr);
 
     const bool activeAfter = isActiveWindow();
     const bool hasFocusWidget = QApplication::focusWidget() != nullptr;
@@ -1140,8 +1152,9 @@ bool KeyboardWindow::runSelfCheck(QString* reason) {
             const bool repainted = (m_paints > beforePaints);
 
             std::fprintf(stderr,
-                         "[att-osk] selfcheck drag live=%d repainted=%d exact=%d noop=%d beforeL=%d beforeB=%d afterL=%d afterB=%d expectedL=%d expectedB=%d paints=%d->%d presents=%d->%d\n",
+                         "[att-osk] selfcheck drag live=%d source=local repainted=%d exact=%d noop=%d presented=%d beforeL=%d beforeB=%d afterL=%d afterB=%d expectedL=%d expectedB=%d paints=%d->%d presents=%d->%d\n",
                          moved ? 1 : 0, repainted ? 1 : 0, exact ? 1 : 0, noop ? 1 : 0,
+                         (m_overlayPresents > beforePresents) ? 1 : 0,
                          100, 100, m_layerMarginLeft, m_layerMarginBottom, expectedL, expectedB,
                          beforePaints, m_paints, beforePresents, m_overlayPresents);
             std::fflush(stderr);
@@ -1182,7 +1195,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason) {
             QMouseEvent moveEv(QEvent::MouseMove, grabLocal + QPoint(40, -20), startGlobal + QPoint(40, -20), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
             QCoreApplication::sendEvent(target, &moveEv);
             const bool moved = (pos() != before);
-            std::fprintf(stderr, "[att-osk] selfcheck drag live=%d moved=%d repainted=1 exact=1 noop=1\n", moved ? 1 : 0, moved ? 1 : 0);
+            std::fprintf(stderr, "[att-osk] selfcheck drag live=%d source=global moved=%d repainted=1 exact=1 noop=1\n", moved ? 1 : 0, moved ? 1 : 0);
             std::fflush(stderr);
             QMouseEvent release(QEvent::MouseButtonRelease, grabLocal + QPoint(40, -20), startGlobal + QPoint(40, -20), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
             QCoreApplication::sendEvent(target, &release);
