@@ -137,6 +137,9 @@ Without the grant, the check reports that it cannot inject.
 `--self-check` never types into the focused window. To exercise the real injection path
 deliberately, use `--self-check-inject` (it types a single key into the focused window).
 
+`--check-layout` loads the layout and prints the resolved path and key count without
+opening a window. It is a quick way to check an installed copy.
+
 `tools/check-requirements.sh` runs the build, the tests, a static scan for
 network/telemetry, clipboard, privileged-device and autostart patterns, and a runtime
 self-check. On Wayland it fails if the default `auto` mode selects X11 instead of the

@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(att-osk VERSION 0.1.0 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -82,6 +84,12 @@ add_executable(att-osk
     src/app/main.cpp
 )
 target_include_directories(att-osk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+# Installed data location (relocatable via the install prefix) and a dev-tree fallback so
+# running from the build directory keeps working without relying on the current directory.
+target_compile_definitions(att-osk PRIVATE
+    OSK_INSTALL_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/att-osk"
+    OSK_SOURCE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+)
 target_link_libraries(att-osk PRIVATE
     osk_ui
     osk_layout
@@ -96,5 +104,5 @@ if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
 
-install(TARGETS att-osk RUNTIME DESTINATION bin)
-install(DIRECTORY data/ DESTINATION share/att-osk)
+install(TARGETS att-osk RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY data/ DESTINATION ${CMAKE_INSTALL_DATADIR}/att-osk)

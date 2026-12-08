@@ -34,21 +34,17 @@ bool debugBackendEnabled() {
 }
 
 QString findLayoutPath() {
-    const QString appDir = QCoreApplication::applicationDirPath();
-    const QStringList names = {
-        QStringLiteral("data/layouts/classic-tkl.json"),
-        QStringLiteral("data/layouts/classic-104.json") // fallback for older installs
-    };
-    for (const QString& name : names) {
-        const QStringList candidates = {
-            QDir(appDir).filePath(name),
-            QDir(appDir).filePath("../" + name),
-            QDir::current().filePath(name),
-            name
-        };
-        for (const QString& c : candidates) {
-            if (QFileInfo::exists(c)) return QFileInfo(c).absoluteFilePath();
-        }
+    // Search the installed data directory first, then the build-tree data directory. No
+    // current-directory or relative fallback: a planted layout must not be picked up.
+    QStringList candidates;
+#ifdef OSK_INSTALL_DATA_DIR
+    candidates << QDir(QString::fromUtf8(OSK_INSTALL_DATA_DIR)).filePath(QStringLiteral("layouts/classic-tkl.json"));
+#endif
+#ifdef OSK_SOURCE_DATA_DIR
+    candidates << QDir(QString::fromUtf8(OSK_SOURCE_DATA_DIR)).filePath(QStringLiteral("layouts/classic-tkl.json"));
+#endif
+    for (const QString& c : candidates) {
+        if (QFileInfo::exists(c)) return QFileInfo(c).absoluteFilePath();
     }
     return {};
 }
@@ -136,6 +132,15 @@ int main(int argc, char* argv[]) {
         qCritical().noquote() << msg;
         QMessageBox::critical(nullptr, QStringLiteral("att-osk"), msg);
         return 3;
+    }
+
+    // Non-interactive layout check: useful for installed-build smoke tests. Does not touch
+    // the backend, the portal, or the window.
+    if (app.arguments().contains(QStringLiteral("--check-layout"))) {
+        std::fprintf(stdout, "att-osk: layout=%s keys=%d\n",
+                     layoutPath.toUtf8().constData(), static_cast<int>(modelOpt->keys.size()));
+        std::fflush(stdout);
+        return 0;
     }
 
     // Composite backend (X11 + Wayland portal). The mode is auto unless OSK_BACKEND says otherwise.
