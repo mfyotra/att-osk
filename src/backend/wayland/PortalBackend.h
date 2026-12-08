@@ -35,6 +35,9 @@ public:
     bool isAuthorized() const { return m_state == PortalState::Authorized; }
     PortalState state() const { return m_state; }
 
+    bool canRetry() const override;
+    void retry() override;
+
     // Apply platform-specific window hints if needed (default no-op).
     void applyWindowHints(uintptr_t nativeWindowId) override { (void)nativeWindowId; }
 
@@ -70,6 +73,7 @@ private:
     };
 
     void setState(PortalState s, const QString& detail = QString());
+    void failSetup(const QString& detail);
     void updateCaps();
     void startCreateSession();
     void startSelectDevices();
@@ -123,6 +127,7 @@ private:
     QString m_expectedSession;
     int m_persistModeUsed = 2; // attempt 1: persist_mode=2
     bool m_restoreTokenWasProvided = false;
+    bool m_tokenRetryUsed = false;
 };
 
 } // namespace osk::backend::wayland

@@ -292,4 +292,12 @@ bool CompositeBackend::queryLockState(const QString& action, bool* active) {
     return ab && ab->queryLockState(action, active);
 }
 
+bool CompositeBackend::canRetry() const {
+    return modeAllowsPortal() && m_portal && m_portal->canRetry();
+}
+
+void CompositeBackend::retry() {
+    if (modeAllowsPortal() && m_portal) m_portal->retry();
+}
+
 } // namespace osk::backend

@@ -23,6 +23,8 @@ public:
     // Wayland RemoteDesktop portal restore token (best-effort persistence). Empty if none.
     QString loadPortalRestoreToken() const;
     void savePortalRestoreToken(const QString& token);
+    // Remove a stored token that the portal rejected.
+    void clearPortalRestoreToken();
 
     // Overlay (Wayland layer-shell) margins for bottom-left anchored placement.
     bool hasOverlayMargins() const;

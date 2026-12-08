@@ -44,6 +44,9 @@ public:
     // Forwards to the active backend; X11 reports the server state, the portal cannot.
     bool queryLockState(const QString& action, bool* active) override;
 
+    bool canRetry() const override;
+    void retry() override;
+
     // Start background portal authorization flow if applicable (Wayland session + mode allows).
     void startAsync();
 

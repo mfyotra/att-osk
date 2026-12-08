@@ -71,6 +71,11 @@ public:
         return false;
     }
 
+    // Optional: permission recovery for backends that need an explicit user grant (portal).
+    // The UI offers a retry control when canRetry() is true and calls retry() on click.
+    virtual bool canRetry() const { return false; }
+    virtual void retry() {}
+
     // Clean shutdown hook (stop/join backend threads if any, release modifiers, close connections).
     // Default is safe for backends with no extra resources.
     virtual void shutdown() { releaseAllModifiers(); }

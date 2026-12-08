@@ -78,6 +78,11 @@ void SettingsManager::savePortalRestoreToken(const QString& token) {
     syncSettings();
 }
 
+void SettingsManager::clearPortalRestoreToken() {
+    m_settings.remove("backend/portalRestoreToken");
+    syncSettings();
+}
+
 bool SettingsManager::hasOverlayMargins() const {
     return m_settings.contains("window/overlayMarginLeft") && m_settings.contains("window/overlayMarginBottom");
 }

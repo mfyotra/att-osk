@@ -207,6 +207,24 @@ void PortalBackend::setState(PortalState s, const QString& detail) {
     emit stateChanged(text);
 }
 
+void PortalBackend::failSetup(const QString& detail) {
+    // A failed setup step must not leave a half-open session or a stale phase behind.
+    closeSession();
+    setState(PortalState::Unavailable, detail);
+}
+
+bool PortalBackend::canRetry() const {
+    return m_state == PortalState::Denied || m_state == PortalState::Unavailable;
+}
+
+void PortalBackend::retry() {
+    if (!canRetry()) return;
+    // Start a completely fresh flow. A previous failed subscription or session is dropped.
+    m_tokenRetryUsed = false;
+    closeSession();
+    requestSession();
+}
+
 BackendCapabilities PortalBackend::probe() {
     // Synchronous probe limited to interface presence; session authorization is async.
     if (!QDBusConnection::sessionBus().isConnected()) {
@@ -252,6 +270,7 @@ QString PortalBackend::sessionPathFor(const QString& token) const {
 void PortalBackend::requestSession() {
     if (m_state == PortalState::WaitingPermission || m_state == PortalState::Authorized) return;
 
+    m_tokenRetryUsed = false;
     if (!QDBusConnection::sessionBus().isConnected()) {
         setState(PortalState::Unavailable, QStringLiteral("no session bus"));
         return;
@@ -289,6 +308,9 @@ if (debugBackendEnabled()) {
                  m_expectedRequest.toUtf8().constData(), m_expectedSession.toUtf8().constData());
     std::fflush(stderr);
 }
+    // Bounded setup call: a hung portal must not block forever. The consent prompt in Start
+    // keeps a generous bound because the user decides how long it stays open.
+    m_portal->setTimeout(10000);
     QDBusMessage reply = m_portal->call(QStringLiteral("CreateSession"), opts);
     if (reply.type() == QDBusMessage::ErrorMessage) {
 if (debugBackendEnabled()) {
@@ -296,7 +318,7 @@ if (debugBackendEnabled()) {
                  reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
     std::fflush(stderr);
 }
-        setState(PortalState::Unavailable, QStringLiteral("CreateSession failed"));
+        failSetup(QStringLiteral("CreateSession failed"));
     }
 }
 
@@ -333,6 +355,7 @@ void PortalBackend::startSelectDevices() {
                      m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
         std::fflush(stderr);
     }
+    m_portal->setTimeout(10000);
     QDBusMessage reply = m_portal->call(QStringLiteral("SelectDevices"), QDBusObjectPath(m_sessionHandle), opts);
     if (reply.type() == QDBusMessage::ErrorMessage) {
 if (debugBackendEnabled()) {
@@ -340,7 +363,7 @@ if (debugBackendEnabled()) {
                  reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
     std::fflush(stderr);
 }
-        setState(PortalState::Unavailable, QStringLiteral("SelectDevices failed"));
+        failSetup(QStringLiteral("SelectDevices failed"));
     }
 }
 
@@ -361,6 +384,7 @@ if (debugBackendEnabled()) {
                  m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
     std::fflush(stderr);
 }
+    m_portal->setTimeout(600000);
     QDBusMessage reply = m_portal->call(QStringLiteral("Start"), QDBusObjectPath(m_sessionHandle), parentWindow, opts);
     if (reply.type() == QDBusMessage::ErrorMessage) {
 if (debugBackendEnabled()) {
@@ -368,7 +392,7 @@ if (debugBackendEnabled()) {
                  reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
     std::fflush(stderr);
 }
-        setState(PortalState::Unavailable, QStringLiteral("Start failed"));
+        failSetup(QStringLiteral("Start failed"));
     }
 }
 
@@ -411,9 +435,22 @@ if (debugBackendEnabled()) {
 
     if (response != 0) {
         const bool cancelled = (response == 1);
+        const bool retryWithoutToken = !cancelled && m_phase == Phase::Start
+            && m_restoreTokenWasProvided && !m_tokenRetryUsed && m_settings;
+        if (retryWithoutToken) {
+            // A stored grant was rejected. Remove it and try once more without a token, so the
+            // user gets a fresh prompt instead of a permanent dead end.
+            m_tokenRetryUsed = true;
+            m_settings->clearPortalRestoreToken();
+            closeSession();
+            setState(PortalState::WaitingPermission, QStringLiteral("stored permission rejected; retrying"));
+            startCreateSession();
+            return;
+        }
+        // Any other end: drop the session and phase so a retry starts clean.
+        closeSession();
         setState(cancelled ? PortalState::Denied : PortalState::Unavailable,
                  cancelled ? QStringLiteral("cancelled") : QStringLiteral("request ended"));
-        m_phase = Phase::None;
         return;
     }
 
