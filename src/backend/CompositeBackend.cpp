@@ -2,7 +2,6 @@
 
 #include "backend/x11/X11Backend.h"
 #include "backend/wayland/PortalBackend.h"
-#include "settings/SettingsManager.h"
 
 #include <QByteArray>
 #include <QtGlobal>
@@ -13,9 +12,8 @@ namespace osk::backend {
 
 CompositeBackend::CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
                                    std::shared_ptr<wayland::PortalBackend> portal,
-                                   osk::settings::SettingsManager* settings,
                                    QObject* parent)
-    : QObject(parent), m_x11(std::move(x11)), m_portal(std::move(portal)), m_settings(settings) {
+    : QObject(parent), m_x11(std::move(x11)), m_portal(std::move(portal)) {
     m_caps.backendName = QStringLiteral("Composite (X11/Wayland portal)");
     if (m_portal) {
         connect(m_portal.get(), &wayland::PortalBackend::stateChanged,
@@ -34,14 +32,13 @@ bool CompositeBackend::isWaylandSession() const {
 }
 
 QString CompositeBackend::modeString() const {
-    // A one-run override for advanced/explicit choices. This is intentionally not persisted:
-    // normal runs use the saved setting (auto by default).
+    // Only a one-run override is honoured. There is no persisted backend mode: on Wayland a
+    // config edit must not be able to bypass the portal, and on X11 auto already means XTEST.
     const QString env = QString::fromLocal8Bit(qgetenv("OSK_BACKEND")).trimmed().toLower();
     if (env == QLatin1String("auto") || env == QLatin1String("x11") || env == QLatin1String("wayland")) {
         return env;
     }
-    if (!m_settings) return QStringLiteral("auto");
-    return m_settings->loadBackendMode();
+    return QStringLiteral("auto");
 }
 
 bool CompositeBackend::modeAllowsPortal() const {
@@ -144,8 +141,15 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
 
     // Compose capabilities to reflect active backend (and truthful limitations)
     m_caps = BackendCapabilities{};
-    m_caps.backendName = QStringLiteral("Composite (X11/Wayland portal)");
     auto* ab = activeBackend();
+    if (m_active == Active::Portal) {
+        m_caps.backendName = QStringLiteral("Wayland portal");
+    } else if (m_active == Active::X11) {
+        m_caps.backendName = isWaylandSession() ? QStringLiteral("X11/XTEST (X11 windows only)")
+                                                : QStringLiteral("X11/XTEST");
+    } else {
+        m_caps.backendName = QStringLiteral("No active backend");
+    }
     if (ab) {
         const auto ac = ab->capabilities();
         m_caps.canInject = ac.canInject;

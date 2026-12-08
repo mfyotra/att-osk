@@ -5,7 +5,6 @@
 #include <QObject>
 #include <memory>
 
-namespace osk::settings { class SettingsManager; }
 namespace osk::backend::x11 { class X11Backend; }
 namespace osk::backend::wayland { class PortalBackend; }
 
@@ -20,7 +19,6 @@ class CompositeBackend : public QObject, public InputBackend {
 public:
     CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
                      std::shared_ptr<wayland::PortalBackend> portal,
-                     osk::settings::SettingsManager* settings,
                      QObject* parent = nullptr);
     ~CompositeBackend() override;
 
@@ -66,7 +64,6 @@ private:
 
     std::shared_ptr<x11::X11Backend> m_x11;
     std::shared_ptr<wayland::PortalBackend> m_portal;
-    osk::settings::SettingsManager* m_settings = nullptr;
     BackendCapabilities m_caps;
     Active m_active = Active::None;
     QString m_lastEmittedStatus;

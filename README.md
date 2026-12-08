@@ -25,7 +25,7 @@ on-screen keyboard instead.
 - Clicks, drags and scrolls on its own window.
 - `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY` and `DISPLAY`, to choose an input path.
 - The layout file shipped in `data/layouts/` (key ids, labels, geometry).
-- The config file (window position, overlay margins, backend mode, portal token).
+- The config file (window position, overlay margins, portal token).
 - `OSK_BACKEND` and the `OSK_DEBUG_*` variables, when you set them.
 - The active X11 keyboard mapping when X11 injection is used, to resolve key symbols.
 
@@ -49,7 +49,6 @@ It does not read or store the text produced by those key events.
   (its directory `0700`). It contains only:
   - window position and size,
   - overlay margins,
-  - backend mode,
   - on Wayland, the portal restore token issued by your desktop.
 
   It does not contain typed text.
@@ -89,7 +88,7 @@ OSK_BACKEND=x11 ./build/att-osk
 
 This path uses XTEST and reaches X11/Xwayland windows only. It does not type into native
 Wayland windows, and it is not gated by the portal. The status line shows
-`Active: X11/XTEST`.
+`Ready to type — X11/XTEST (X11 windows only)`.
 
 ## Logs and debugging
 

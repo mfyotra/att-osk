@@ -69,19 +69,6 @@ void SettingsManager::saveWindowSize(const QSize& size) {
     syncSettings();
 }
 
-QString SettingsManager::loadBackendMode() const {
-    const QString m = m_settings.value("backend/mode", QStringLiteral("auto")).toString().toLower();
-    if (m == QLatin1String("x11") || m == QLatin1String("wayland")) return m;
-    return QStringLiteral("auto");
-}
-
-void SettingsManager::saveBackendMode(const QString& mode) {
-    QString m = mode.toLower();
-    if (m != QLatin1String("x11") && m != QLatin1String("wayland")) m = QStringLiteral("auto");
-    m_settings.setValue("backend/mode", m);
-    syncSettings();
-}
-
 QString SettingsManager::loadPortalRestoreToken() const {
     return m_settings.value("backend/portalRestoreToken", QString()).toString();
 }

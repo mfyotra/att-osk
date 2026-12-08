@@ -20,10 +20,6 @@ public:
     QSize loadWindowSize(const QSize& defaultSize) const;
     void saveWindowSize(const QSize& size);
 
-    // Backend mode: "auto" (default), "x11", "wayland"
-    QString loadBackendMode() const;
-    void saveBackendMode(const QString& mode);
-
     // Wayland RemoteDesktop portal restore token (best-effort persistence). Empty if none.
     QString loadPortalRestoreToken() const;
     void savePortalRestoreToken(const QString& token);

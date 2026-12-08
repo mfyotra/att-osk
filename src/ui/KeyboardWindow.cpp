@@ -44,21 +44,26 @@ bool debugKeysEnabled() {
     return enabled;
 }
 
-QString friendlyStatusText(const QString& technical, bool canInject) {
+QString withActiveBackend(const QString& text, const QString& activeBackend) {
+    if (activeBackend.isEmpty() || activeBackend.startsWith(QLatin1String("No active"))) return text;
+    return QStringLiteral("%1 — %2").arg(text, activeBackend);
+}
+
+QString friendlyStatusText(const QString& technical, bool canInject, const QString& activeBackend) {
     const QString t = technical.toLower();
     if (t.contains(QStringLiteral("waiting")) || t.contains(QStringLiteral("permission"))) {
-        return QStringLiteral("Waiting for permission…");
+        return withActiveBackend(QStringLiteral("Waiting for permission…"), activeBackend);
     }
     if (canInject) {
-        return QStringLiteral("Ready to type");
+        return withActiveBackend(QStringLiteral("Ready to type"), activeBackend);
     }
     if (t.contains(QStringLiteral("denied")) || t.contains(QStringLiteral("cancelled"))) {
-        return QStringLiteral("Permission needed to type");
+        return withActiveBackend(QStringLiteral("Permission needed to type"), activeBackend);
     }
     if (t.isEmpty()) {
         return QStringLiteral("Getting ready…");
     }
-    return QStringLiteral("Can’t type right now");
+    return withActiveBackend(QStringLiteral("Can’t type right now"), activeBackend);
 }
 
 } // namespace
@@ -121,7 +126,7 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     // Status shown in plain language.
     if (m_backend) {
         const auto caps = m_backend->capabilities();
-        m_baseStatusText = friendlyStatusText(caps.statusMessage, caps.canInject);
+        m_baseStatusText = friendlyStatusText(caps.statusMessage, caps.canInject, caps.backendName);
     } else {
         m_baseStatusText = QStringLiteral("Can’t type right now");
     }
@@ -1440,9 +1445,9 @@ void KeyboardWindow::onBackendStatusChanged(const QString& status) {
     if (m_backend) {
         const auto caps = m_backend->capabilities();
         const QString source = status.isEmpty() ? caps.statusMessage : status;
-        setStatusText(friendlyStatusText(source, caps.canInject), false);
+        setStatusText(friendlyStatusText(source, caps.canInject, caps.backendName), false);
     } else {
-        setStatusText(friendlyStatusText(status, false), false);
+        setStatusText(friendlyStatusText(status, false, QString()), false);
     }
 }
 

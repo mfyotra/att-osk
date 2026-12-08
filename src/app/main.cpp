@@ -138,17 +138,12 @@ int main(int argc, char* argv[]) {
         return 3;
     }
 
-    // Step 3b: composite backend (X11 + Wayland portal). Settings decide mode (auto/x11/wayland).
+    // Composite backend (X11 + Wayland portal). The mode is auto unless OSK_BACKEND says otherwise.
     osk::settings::SettingsManager settingsMgr;
-    const QString backendMode = settingsMgr.loadBackendMode();
-    if (debugBackendEnabled()) {
-        std::fprintf(stdout, "att-osk: backend mode setting=%s\n", backendMode.toUtf8().constData());
-        std::fflush(stdout);
-    }
 
     auto x11Backend = std::make_shared<osk::backend::x11::X11Backend>();
     auto portalBackend = std::make_shared<osk::backend::wayland::PortalBackend>(&settingsMgr);
-    auto composite = std::make_shared<osk::backend::CompositeBackend>(x11Backend, portalBackend, &settingsMgr);
+    auto composite = std::make_shared<osk::backend::CompositeBackend>(x11Backend, portalBackend);
     std::shared_ptr<osk::backend::InputBackend> backend = composite;
 
     const auto caps = backend->probe();

@@ -32,7 +32,7 @@ needs a prior discussion.
   this module.
 - **Wayland backend:** RemoteDesktop portal keyboard injection through D-Bus. Portal
   code is limited to this module. There is no libei or virtual-keyboard protocol path.
-- **Settings manager:** window position, margins, backend mode, and portal token. It
+- **Settings manager:** window position, margins, and portal token. It
   includes no display-server headers.
 
 Backends are selected at runtime from the session type (`XDG_SESSION_TYPE`,

@@ -19,15 +19,15 @@
 | **Input backend interface** (`src/backend/interface`) | Platform-neutral types (`BackendCapabilities`, `InjectionResult`, `KeyAction`) and the `InputBackend` interface. |
 | **X11 backend** (`src/backend/x11`) | XTEST injection and keysym-to-keycode mapping. The only module that includes X11/XTEST headers. |
 | **Wayland backend** (`src/backend/wayland`) | RemoteDesktop portal session and `NotifyKeyboardKeysym` injection over D-Bus. The only module with portal-specific code. |
-| **Settings manager** (`src/settings`) | Persists window position, overlay margins, backend mode, and the portal restore token through `QSettings`. No display-server headers. |
+| **Settings manager** (`src/settings`) | Persists window position, overlay margins, and the portal restore token through `QSettings`. No display-server headers. |
 
 `CompositeBackend` (`src/backend`) sits inside the backend layer and routes each key
 event to the selected backend. Only one backend is active for a given key.
 
 ## Backend selection
 
-The mode is saved in the settings file (`auto` by default). `OSK_BACKEND` or
-`--backend=` overrides it for one run without changing the saved value.
+The mode is `auto` by default and is never saved. `OSK_BACKEND` or
+`--backend=` selects a mode for one run.
 
 | Session | `auto` | Explicit `x11` | Explicit `wayland` |
 |---|---|---|---|
@@ -35,8 +35,8 @@ The mode is saved in the settings file (`auto` by default). `OSK_BACKEND` or
 | X11 | XTEST | XTEST | portal |
 
 - On Wayland, `auto` does not fall back to X11. X11 injection has to be requested
-  explicitly so the portal permission remains the real gate. The status line shows
-  `X11: off (opt-in with OSK_BACKEND=x11)`.
+  explicitly so the portal permission remains the real gate. The status line names the
+  active path (for example `Wayland portal` or `X11/XTEST`).
 - On X11 there is no portal path, so `auto` uses XTEST.
 - If the portal is waiting, denied, or unavailable, no keys are sent in `auto` mode.
 
