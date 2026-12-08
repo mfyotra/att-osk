@@ -176,8 +176,11 @@ portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 ## Build
 
 Requires a C++20 compiler, CMake 3.20+, and distribution packages for Qt 6 (Core, Gui,
-Widgets, DBus), X11, XTest, and xkbcommon. LayerShellQt is optional; without it the
-Wayland window falls back to a normal Qt window. Qt is not built from source.
+Widgets, DBus) and, for the default build, X11 and XTest. LayerShellQt is optional; without
+it the Wayland window falls back to a normal Qt window. Qt is not built from source.
+
+`-DOSK_WITH_X11=OFF` builds the portal backend only (no X11 packages needed), and
+`-DOSK_WITH_LAYERSHELL=OFF` skips LayerShellQt even when it is installed.
 
 ```bash
 cmake -S . -B build

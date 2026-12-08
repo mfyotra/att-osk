@@ -7,9 +7,6 @@
 
 struct _XDisplay;
 typedef struct _XDisplay Display;
-struct xkb_context;
-struct xkb_keymap;
-struct xkb_state;
 class QSocketNotifier;
 
 namespace osk::backend::x11 {
@@ -64,8 +61,6 @@ private:
 
     bool openDisplay();
     void closeDisplay();
-    bool initXkb();
-    void cleanupXkb();
     bool setupLockStateWatch();
     void teardownLockStateWatch();
 
@@ -87,11 +82,8 @@ private:
     int m_xtestMajor = 0;
     int m_xtestMinor = 0;
 
-    // xkbcommon (not actively used in part A; kept for future extension)
-    xkb_context* m_xkbContext = nullptr;
-    xkb_keymap* m_xkbKeymap = nullptr;
-    xkb_state* m_xkbState = nullptr;
-    int m_xkbDeviceId = -1;
+    // xkbcommon is not used: symbol lookup uses the X11 core keyboard mapping and lock state
+    // comes from the XKB extension through Xlib.
     int m_xkbEventBase = -1;
     QSocketNotifier* m_stateNotifier = nullptr;
 

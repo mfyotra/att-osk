@@ -1,6 +1,8 @@
 #include "backend/CompositeBackend.h"
 
+#ifdef OSK_WITH_X11
 #include "backend/x11/X11Backend.h"
+#endif
 #include "backend/wayland/PortalBackend.h"
 
 #include <QByteArray>
@@ -19,10 +21,12 @@ CompositeBackend::CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
         connect(m_portal.get(), &wayland::PortalBackend::stateChanged,
                 this, &CompositeBackend::onPortalStateChanged);
     }
+#ifdef OSK_WITH_X11
     if (m_x11) {
         connect(m_x11.get(), &x11::X11Backend::lockStatesChanged,
                 this, &CompositeBackend::lockStatesChanged);
     }
+#endif
     updateActiveAndStatus(QStringLiteral("init"));
 }
 
@@ -63,9 +67,17 @@ bool CompositeBackend::modeAllowsX11() const {
     return false;
 }
 
+InputBackend* CompositeBackend::x11If() const {
+#ifdef OSK_WITH_X11
+    return m_x11.get();
+#else
+    return nullptr;
+#endif
+}
+
 InputBackend* CompositeBackend::activeBackend() const {
     if (m_active == Active::Portal && m_portal) return m_portal.get();
-    if (m_active == Active::X11 && m_x11) return m_x11.get();
+    if (m_active == Active::X11 && x11If()) return x11If();
     return nullptr;
 }
 
@@ -87,7 +99,7 @@ QString CompositeBackend::composeStatus() const {
         }
         return QStringLiteral("unknown");
     };
-    const bool x11Ok = m_x11 && m_x11->capabilities().canInject;
+    const bool x11Ok = x11If() && x11If()->capabilities().canInject;
 
     QString activeStr;
     if (m_active == Active::Portal) activeStr = QStringLiteral("Wayland portal");
@@ -115,7 +127,7 @@ QString CompositeBackend::composeStatus() const {
 void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     Q_UNUSED(reason);
     const bool portalAuthorized = m_portal && m_portal->state() == wayland::PortalState::Authorized;
-    const bool x11Usable = m_x11 && m_x11->capabilities().canInject;
+    const bool x11Usable = x11If() && x11If()->capabilities().canInject;
 
     Active newActive = Active::None;
     // Selection: prefer authorized portal (covers native Wayland apps). If portal not yet
@@ -163,7 +175,7 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     } else {
         m_caps.canInject = false;
         m_caps.canCheckActiveLayout = false;
-        m_caps.supportsFocusPreservationHint = m_x11 ? m_x11->capabilities().supportsFocusPreservationHint : false;
+        m_caps.supportsFocusPreservationHint = x11If() ? x11If()->capabilities().supportsFocusPreservationHint : false;
     }
     m_caps.statusMessage = composeStatus();
 
@@ -184,8 +196,8 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
             "X11 fallback is off by default on Wayland. To opt in (X11/Xwayland windows only, "
             "not isolated by the portal), run with OSK_BACKEND=x11.");
     }
-    if (m_x11) {
-        for (const auto& l : m_x11->capabilities().limitations) {
+    if (x11If()) {
+        for (const auto& l : x11If()->capabilities().limitations) {
             if (!m_caps.limitations.contains(l)) m_caps.limitations << l;
         }
     }
@@ -214,7 +226,7 @@ void CompositeBackend::onPortalStateChanged(const QString& /*stateText*/) {
 
 BackendCapabilities CompositeBackend::probe() {
     // Probe X11 (sync) - preserves existing behavior/logs done by caller as needed.
-    if (m_x11) m_x11->probe();
+    if (x11If()) x11If()->probe();
     if (m_portal) m_portal->probe();
     updateActiveAndStatus(QStringLiteral("probe"));
     return m_caps;
@@ -234,7 +246,7 @@ void CompositeBackend::startAsync() {
 
 void CompositeBackend::applyWindowHints(uintptr_t nativeWindowId) {
     // Apply hints via X11 backend when relevant (no-op if not applicable). No window flag changes.
-    if (m_x11) m_x11->applyWindowHints(nativeWindowId);
+    if (x11If()) x11If()->applyWindowHints(nativeWindowId);
 }
 
 InjectionResult CompositeBackend::keyPressed(const KeyAction& key) {
@@ -250,35 +262,35 @@ InjectionResult CompositeBackend::keyReleased(const KeyAction& key) {
 }
 
 void CompositeBackend::setShiftActive(bool active) {
-    if (m_x11) m_x11->setShiftActive(active);
+    if (x11If()) x11If()->setShiftActive(active);
     if (m_portal) m_portal->setShiftActive(active);
 }
 void CompositeBackend::setCapsLockActive(bool active) {
-    if (m_x11) m_x11->setCapsLockActive(active);
+    if (x11If()) x11If()->setCapsLockActive(active);
     if (m_portal) m_portal->setCapsLockActive(active);
 }
 void CompositeBackend::setCtrlActive(bool active) {
-    if (m_x11) m_x11->setCtrlActive(active);
+    if (x11If()) x11If()->setCtrlActive(active);
     if (m_portal) m_portal->setCtrlActive(active);
 }
 void CompositeBackend::setAltActive(bool active) {
-    if (m_x11) m_x11->setAltActive(active);
+    if (x11If()) x11If()->setAltActive(active);
     if (m_portal) m_portal->setAltActive(active);
 }
 void CompositeBackend::setSuperActive(bool active) {
-    if (m_x11) m_x11->setSuperActive(active);
+    if (x11If()) x11If()->setSuperActive(active);
     if (m_portal) m_portal->setSuperActive(active);
 }
 
 void CompositeBackend::releaseAllModifiers() {
     // Release on active backend (and portal if it might hold) to be safe.
     if (m_portal) m_portal->releaseAllModifiers();
-    if (m_x11) m_x11->releaseAllModifiers();
+    if (x11If()) x11If()->releaseAllModifiers();
 }
 
 void CompositeBackend::shutdown() {
     if (m_portal) m_portal->shutdown();
-    if (m_x11) m_x11->shutdown();
+    if (x11If()) x11If()->shutdown();
 }
 
 InjectionResult CompositeBackend::canProduce(const KeyAction& key) const {

@@ -7,8 +7,6 @@
 #include <X11/extensions/XTest.h>
 #include <X11/XKBlib.h>
 
-#include <xkbcommon/xkbcommon.h>
-
 #include <QSocketNotifier>
 
 #include <cstdio>
@@ -82,7 +80,6 @@ X11Backend::X11Backend(QObject* parent) : QObject(parent) {}
 X11Backend::~X11Backend() {
     // Safety net: release any modifier keys we may still be holding/injecting.
     releaseAllModifiers();
-    cleanupXkb();
     closeDisplay();
 }
 
@@ -100,21 +97,6 @@ void X11Backend::closeDisplay() {
         XCloseDisplay(m_display);
         m_display = nullptr;
     }
-}
-
-bool X11Backend::initXkb() {
-    // Part A: rely on X11 core keyboard mapping (XKeysymToKeycode/XGetKeyboardMapping)
-    // for keysym->keycode and active-layout presence checks. xkbcommon-x11 (xcb) state
-    // integration is not required here; report capability truthfully.
-    cleanupXkb();
-    return false;
-}
-
-void X11Backend::cleanupXkb() {
-    if (m_xkbState) { xkb_state_unref(m_xkbState); m_xkbState = nullptr; }
-    if (m_xkbKeymap) { xkb_keymap_unref(m_xkbKeymap); m_xkbKeymap = nullptr; }
-    if (m_xkbContext) { xkb_context_unref(m_xkbContext); m_xkbContext = nullptr; }
-    m_xkbDeviceId = -1;
 }
 
 bool X11Backend::setupLockStateWatch() {
@@ -191,8 +173,7 @@ BackendCapabilities X11Backend::probe() {
         return m_caps;
     }
 
-    const bool xkbOk = initXkb();
-    m_caps.canCheckActiveLayout = xkbOk; // false in part A (X11 core mapping fallback used)
+    m_caps.canCheckActiveLayout = false; // symbol presence uses X11 core mapping
     m_caps.supportsFocusPreservationHint = true; // best-effort via Qt/X11 hints; actual behavior must be observed
 
     // Watch server lock state so the UI can mirror Caps/Scroll Lock instead of guessing.
@@ -201,12 +182,9 @@ BackendCapabilities X11Backend::probe() {
     m_caps.canInject = true;
     m_caps.statusMessage = QStringLiteral("X11/XTEST ready (XTest %1.%2). Key injection available for X11/Xwayland targets.")
                               .arg(m_xtestMajor).arg(m_xtestMinor);
-    m_caps.limitations << QStringLiteral("Active-layout checks use X11 core keyboard mapping fallback (no xkbcommon-x11 state).");
+    m_caps.limitations << QStringLiteral("Active-layout checks use the X11 core keyboard mapping.");
     m_caps.limitations << QStringLiteral("Focus preservation/always-on-top are best-effort and compositor/WM-dependent (must be observed).");
     m_caps.limitations << QStringLiteral("Characters not on active layout are reported unsupported (no remapping).");
-    if (!xkbOk) {
-        m_caps.limitations << QStringLiteral("xkbcommon-x11 state not used; symbol presence checked via XGetKeyboardMapping.");
-    }
 
     // Diagnostic: log keycodes for common modifiers in active mapping (evidence for Shift_L etc.)
     const unsigned int shiftL = keysymToKeycode(XK_Shift_L);
@@ -564,7 +542,6 @@ void X11Backend::shutdown() {
     // Clean shutdown: no backend threads/timers/notifiers to stop/join in this implementation.
     // Release any held modifiers, then close the X11 display/connection.
     releaseAllModifiers();
-    cleanupXkb();
     closeDisplay();
 }
 

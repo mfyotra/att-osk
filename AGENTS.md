@@ -9,8 +9,8 @@ other applications with a mouse or trackpad when the physical keyboard is unavai
 
 ## Stack
 
-C++20, Qt 6 Widgets (no QML), CMake, GCC. X11 input uses XTEST; key mapping uses
-libxkbcommon; Wayland input uses the RemoteDesktop portal. The build uses distribution
+C++20, Qt 6 Widgets (no QML), CMake, GCC. X11 input uses XTEST with the X11 core keyboard
+mapping; Wayland input uses the RemoteDesktop portal. The build uses distribution
 packages; Qt is not built from source.
 
 This repository uses that stack. Forks can choose another stack. Adding a dependency

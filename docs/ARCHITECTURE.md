@@ -4,8 +4,8 @@
 
 - Recreate a classic `osk.exe`-style, floating on-screen keyboard for Linux desktops.
   Mouse/trackpad input, not a touchscreen keyboard.
-- C++20 and Qt 6 Widgets (no QML), built with CMake. X11 input uses XTEST and
-  libxkbcommon; Wayland input uses the desktop RemoteDesktop portal.
+- C++20 and Qt 6 Widgets (no QML), built with CMake. X11 input uses XTEST with the X11
+  core keyboard mapping; Wayland input uses the desktop RemoteDesktop portal.
 - Distribution packages; Qt is not built from source.
 - Backends report what they can and cannot do.
 

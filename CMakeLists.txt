@@ -9,19 +9,33 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC OFF)
 set(CMAKE_AUTORCC OFF)
 
+option(OSK_WITH_X11 "Build the X11/XTEST input backend" ON)
+option(OSK_WITH_LAYERSHELL "Use LayerShellQt for the Wayland overlay when available" ON)
+option(OSK_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
 # Minimum warning baseline for GCC/Clang. Keep the tree warning-free; packagers can add more.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Wpedantic -Wshadow)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
-find_package(Qt6 COMPONENTS DBus)
-find_package(PkgConfig REQUIRED)
-find_package(LayerShellQt QUIET)
+if(OSK_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
 
-pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
-pkg_check_modules(XTST REQUIRED IMPORTED_TARGET xtst)
-pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets DBus)
+find_package(PkgConfig REQUIRED)
+if(OSK_WITH_LAYERSHELL)
+  find_package(LayerShellQt QUIET)
+  if(NOT TARGET LayerShellQt::Interface)
+    message(STATUS "att-osk: LayerShellQt not found; building without the layer-shell overlay")
+  endif()
+endif()
+
+if(OSK_WITH_X11)
+  pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
+  pkg_check_modules(XTST REQUIRED IMPORTED_TARGET xtst)
+endif()
 
 add_library(osk_layout
     src/layout/LayoutModel.cpp
@@ -41,17 +55,18 @@ add_library(osk_settings
 target_include_directories(osk_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(osk_settings PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets)
 
-add_library(osk_backend_x11
-    src/backend/x11/X11Backend.cpp
-)
-target_include_directories(osk_backend_x11 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(osk_backend_x11 PUBLIC
-    Qt6::Core
-    osk_layout
-    PkgConfig::X11
-    PkgConfig::XTST
-    PkgConfig::XKBCOMMON
-)
+if(OSK_WITH_X11)
+  add_library(osk_backend_x11
+      src/backend/x11/X11Backend.cpp
+  )
+  target_include_directories(osk_backend_x11 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(osk_backend_x11 PUBLIC
+      Qt6::Core
+      osk_layout
+      PkgConfig::X11
+      PkgConfig::XTST
+  )
+endif()
 
 # Wayland portal backend + composite routing (DBus). Portal/DBus code stays in backend dirs only.
 add_library(osk_backend_portal STATIC)
@@ -60,16 +75,15 @@ target_sources(osk_backend_portal PRIVATE
     src/backend/CompositeBackend.cpp
 )
 target_include_directories(osk_backend_portal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-if(TARGET Qt6::DBus)
-  target_link_libraries(osk_backend_portal PUBLIC
-      Qt6::Core
-      Qt6::DBus
-      osk_layout
-      osk_settings
-      osk_backend_x11
-  )
-else()
-  message(FATAL_ERROR "Qt6::DBus required for Wayland portal backend (step 3b)")
+target_link_libraries(osk_backend_portal PUBLIC
+    Qt6::Core
+    Qt6::DBus
+    osk_layout
+    osk_settings
+)
+if(OSK_WITH_X11)
+  target_link_libraries(osk_backend_portal PUBLIC osk_backend_x11)
+  target_compile_definitions(osk_backend_portal PUBLIC OSK_WITH_X11=1)
 endif()
 
 add_library(osk_ui
@@ -80,7 +94,7 @@ target_link_libraries(osk_ui PUBLIC
     Qt6::Core Qt6::Gui Qt6::Widgets
     osk_layout osk_controller osk_settings
 )
-if(TARGET LayerShellQt::Interface)
+if(OSK_WITH_LAYERSHELL AND TARGET LayerShellQt::Interface)
   target_link_libraries(osk_ui PRIVATE LayerShellQt::Interface)
   target_compile_definitions(osk_ui PRIVATE HAVE_LAYERSHELLQT=1)
 endif()
@@ -100,9 +114,11 @@ target_link_libraries(att-osk PRIVATE
     osk_layout
     osk_controller
     osk_settings
-    osk_backend_x11
     osk_backend_portal
 )
+if(OSK_WITH_X11)
+  target_link_libraries(att-osk PRIVATE osk_backend_x11)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)

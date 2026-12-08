@@ -64,6 +64,7 @@ private:
     void updateActiveAndStatus(const QString& reason = QString());
     InputBackend* activeBackend() const;
     InputBackend* activeBackendForProduce() const;
+    InputBackend* x11If() const;
     bool isWaylandSession() const;
     bool modeAllowsPortal() const;
     bool modeAllowsX11() const;

@@ -20,7 +20,9 @@
 #include "layout/LayoutModel.h"
 #include "ui/KeyboardWindow.h"
 #include "backend/interface/InputBackend.h"
+#ifdef OSK_WITH_X11
 #include "backend/x11/X11Backend.h"
+#endif
 #include "backend/wayland/PortalBackend.h"
 #include "backend/CompositeBackend.h"
 #include "settings/SettingsManager.h"
@@ -146,7 +148,10 @@ int main(int argc, char* argv[]) {
     // Composite backend (X11 + Wayland portal). The mode is auto unless OSK_BACKEND says otherwise.
     osk::settings::SettingsManager settingsMgr;
 
-    auto x11Backend = std::make_shared<osk::backend::x11::X11Backend>();
+    std::shared_ptr<osk::backend::x11::X11Backend> x11Backend;
+#ifdef OSK_WITH_X11
+    x11Backend = std::make_shared<osk::backend::x11::X11Backend>();
+#endif
     auto portalBackend = std::make_shared<osk::backend::wayland::PortalBackend>(&settingsMgr);
     auto composite = std::make_shared<osk::backend::CompositeBackend>(x11Backend, portalBackend);
     std::shared_ptr<osk::backend::InputBackend> backend = composite;
