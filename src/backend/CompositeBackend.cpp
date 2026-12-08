@@ -228,7 +228,7 @@ BackendCapabilities CompositeBackend::probe() {
     // Open the X connection only when the mode can actually use it. On Wayland auto (portal
     // only) this avoids touching Xwayland and avoids X11 limitations in the status.
     if (x11If() && modeAllowsX11()) x11If()->probe();
-    if (m_portal) m_portal->probe();
+    if (m_portal && modeAllowsPortal()) m_portal->probe();
     updateActiveAndStatus(QStringLiteral("probe"));
     return m_caps;
 }

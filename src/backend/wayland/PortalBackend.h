@@ -4,6 +4,8 @@
 
 #include <QObject>
 #include <QDBusInterface>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -74,6 +76,7 @@ private:
 
     void setState(PortalState s, const QString& detail = QString());
     void failSetup(const QString& detail);
+    void callSetupAsync(const QString& method, const QVariantList& args, const QString& failureDetail);
     void updateCaps();
     void startCreateSession();
     void startSelectDevices();
@@ -91,7 +94,7 @@ private:
     void applyModifierBracketForPress(const KeyAction& key);
     void applyModifierBracketForRelease(const KeyAction& key);
 
-    InjectionResult sendKeysym(int keysym, uint state) const;
+    InjectionResult sendKeysym(int keysym, uint state);
     void closeSession();
 
     osk::settings::SettingsManager* m_settings = nullptr; // not owned

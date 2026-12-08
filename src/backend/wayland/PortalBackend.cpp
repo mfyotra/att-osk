@@ -213,6 +213,29 @@ void PortalBackend::failSetup(const QString& detail) {
     setState(PortalState::Unavailable, detail);
 }
 
+void PortalBackend::callSetupAsync(const QString& method, const QVariantList& args, const QString& failureDetail) {
+    if (!m_portal) {
+        failSetup(failureDetail);
+        return;
+    }
+    QDBusPendingCall pending = m_portal->asyncCallWithArgumentList(method, args);
+    auto* watcher = new QDBusPendingCallWatcher(pending, this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, failureDetail](QDBusPendingCallWatcher* w) {
+        const QDBusPendingReply<> reply = *w;
+        if (reply.isError()) {
+            if (debugBackendEnabled()) {
+                std::fprintf(stderr, "[PortalBackend] %s error: %s %s\n",
+                             failureDetail.toUtf8().constData(),
+                             reply.error().name().toUtf8().constData(),
+                             reply.error().message().toUtf8().constData());
+                std::fflush(stderr);
+            }
+            failSetup(failureDetail);
+        }
+        w->deleteLater();
+    });
+}
+
 bool PortalBackend::canRetry() const {
     return m_state == PortalState::Denied || m_state == PortalState::Unavailable;
 }
@@ -308,18 +331,9 @@ if (debugBackendEnabled()) {
                  m_expectedRequest.toUtf8().constData(), m_expectedSession.toUtf8().constData());
     std::fflush(stderr);
 }
-    // Bounded setup call: a hung portal must not block forever. The consent prompt in Start
-    // keeps a generous bound because the user decides how long it stays open.
-    m_portal->setTimeout(10000);
-    QDBusMessage reply = m_portal->call(QStringLiteral("CreateSession"), opts);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] CreateSession error: %s %s\n",
-                 reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
-    std::fflush(stderr);
-}
-        failSetup(QStringLiteral("CreateSession failed"));
-    }
+    // Async: the reply only reports call acceptance; the real outcome arrives as Request::Response.
+    callSetupAsync(QStringLiteral("CreateSession"), QVariantList{opts},
+                   QStringLiteral("CreateSession failed"));
 }
 
 void PortalBackend::startSelectDevices() {
@@ -355,16 +369,9 @@ void PortalBackend::startSelectDevices() {
                      m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
         std::fflush(stderr);
     }
-    m_portal->setTimeout(10000);
-    QDBusMessage reply = m_portal->call(QStringLiteral("SelectDevices"), QDBusObjectPath(m_sessionHandle), opts);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] SelectDevices error: %s %s\n",
-                 reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
-    std::fflush(stderr);
-}
-        failSetup(QStringLiteral("SelectDevices failed"));
-    }
+    callSetupAsync(QStringLiteral("SelectDevices"),
+                   QVariantList{QVariant::fromValue(QDBusObjectPath(m_sessionHandle)), opts},
+                   QStringLiteral("SelectDevices failed"));
 }
 
 void PortalBackend::startStartSession() {
@@ -384,16 +391,9 @@ if (debugBackendEnabled()) {
                  m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
     std::fflush(stderr);
 }
-    m_portal->setTimeout(600000);
-    QDBusMessage reply = m_portal->call(QStringLiteral("Start"), QDBusObjectPath(m_sessionHandle), parentWindow, opts);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] Start error: %s %s\n",
-                 reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
-    std::fflush(stderr);
-}
-        failSetup(QStringLiteral("Start failed"));
-    }
+    callSetupAsync(QStringLiteral("Start"),
+                   QVariantList{QVariant::fromValue(QDBusObjectPath(m_sessionHandle)), parentWindow, opts},
+                   QStringLiteral("Start failed"));
 }
 
 bool PortalBackend::subscribeRequestResponse(const QString& requestPath) {
@@ -630,37 +630,25 @@ InjectionResult PortalBackend::canProduce(const KeyAction& key) const {
     return InjectionResult{false, false, m.reason.isEmpty() ? QStringLiteral("Cannot produce key") : m.reason};
 }
 
-InjectionResult PortalBackend::sendKeysym(int keysym, uint state) const {
+InjectionResult PortalBackend::sendKeysym(int keysym, uint state) {
     if (m_state != PortalState::Authorized || !m_portal || m_sessionHandle.isEmpty()) {
         if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=error:not-authorized\n",
-                             keysym, state);
-                std::fflush(stderr);
-            }
+            std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=error:not-authorized\n",
+                         keysym, state);
+            std::fflush(stderr);
         }
         return InjectionResult{false, false, QStringLiteral("Portal session not authorized")};
     }
     QVariantMap opts;
-    QDBusMessage reply = m_portal->call(QStringLiteral("NotifyKeyboardKeysym"),
-                                        QDBusObjectPath(m_sessionHandle), opts, keysym, state);
-    if (reply.type() == QDBusMessage::ErrorMessage) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=error:%s %s\n",
-                             keysym, state, reply.errorName().toUtf8().constData(), reply.errorMessage().toUtf8().constData());
-                std::fflush(stderr);
-            }
-        }
-        return InjectionResult{false, false, QStringLiteral("%1: %2").arg(reply.errorName(), reply.errorMessage())};
-    }
+    // Fire-and-forget: injection must not block the UI thread. D-Bus preserves call order on
+    // one connection, so press/release and bracket ordering are kept.
+    m_portal->asyncCall(QStringLiteral("NotifyKeyboardKeysym"),
+                        QDBusObjectPath(m_sessionHandle), opts, keysym, state);
     if (debugBackendEnabled()) {
-        if (debugBackendEnabled()) {
-            std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=ok\n", keysym, state);
-            std::fflush(stderr);
-        }
+        std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=queued\n", keysym, state);
+        std::fflush(stderr);
     }
-    return InjectionResult{true, false, QStringLiteral("ok")};
+    return InjectionResult{true, false, QStringLiteral("queued")};
 }
 
 void PortalBackend::applyModifierBracketForPress(const KeyAction& key) {
@@ -725,7 +713,8 @@ if (debugBackendEnabled()) {
     std::fflush(stderr);
 }
         QDBusMessage msg = QDBusMessage::createMethodCall(kPortalService, m_sessionHandle, kSessionIface, QStringLiteral("Close"));
-        QDBusConnection::sessionBus().call(msg);
+        // Do not block shutdown on the portal; the bus delivers this in order.
+        QDBusConnection::sessionBus().asyncCall(msg);
         m_sessionHandle.clear();
     } else {
         m_sessionHandle.clear();
