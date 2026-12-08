@@ -1,40 +1,61 @@
 #include "settings/SettingsManager.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QDebug>
 
 #include <algorithm>
+
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
 
 namespace osk::settings {
 
 namespace {
 
-void restrictToOwner(const QString& path, bool directory) {
-    if (path.isEmpty() || !QFileInfo::exists(path)) return;
+bool restrictToOwner(const QString& path, bool directory) {
+    if (path.isEmpty() || !QFileInfo::exists(path)) return true;
     QFile::Permissions perms = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
     if (directory) perms |= QFileDevice::ExeOwner;
-    QFile::setPermissions(path, perms);
+    return QFile::setPermissions(path, perms);
 }
 
 } // namespace
 
 SettingsManager::SettingsManager(QObject* parent)
     : QObject(parent), m_settings(QStringLiteral("att-osk"), QStringLiteral("att-osk")) {
-    // Tighten an existing config file on startup. The file can contain a portal restore
-    // token, so it should not be readable by other users.
+#ifdef Q_OS_UNIX
+    // Anything this process creates (including QSettings' temp files) stays private. The app
+    // writes only its own config, so a process-wide umask is safe here.
+    ::umask(0077);
+#endif
+    // Create the directory before QSettings does, so it is never world-readable, even briefly.
     const QString file = m_settings.fileName();
-    restrictToOwner(QFileInfo(file).absolutePath(), true);
-    restrictToOwner(file, false);
+    const QString dir = QFileInfo(file).absolutePath();
+    if (!dir.isEmpty()) {
+        QDir().mkpath(dir);
+        if (!restrictToOwner(dir, true)) {
+            qWarning("att-osk: could not restrict the config directory to the current user");
+        }
+    }
+    if (!restrictToOwner(file, false)) {
+        qWarning("att-osk: could not restrict the config file to the current user");
+    }
 }
 
 void SettingsManager::syncSettings() {
     m_settings.sync();
     const QString file = m_settings.fileName();
     if (file.isEmpty()) return;
-    // QSettings creates the file with the process umask (often 0644). Restrict it and its
-    // directory after every write; this is cheap and keeps the token private to the user.
-    restrictToOwner(QFileInfo(file).absolutePath(), true);
-    restrictToOwner(file, false);
+    // QSettings may create the file with permissions from the process umask; enforce and check.
+    if (!restrictToOwner(QFileInfo(file).absolutePath(), true)) {
+        qWarning("att-osk: could not restrict the config directory to the current user");
+    }
+    if (!restrictToOwner(file, false)) {
+        qWarning("att-osk: could not restrict the config file to the current user");
+    }
 }
 
 QPoint SettingsManager::loadWindowPosition(const QPoint& defaultPos) const {
@@ -66,6 +87,16 @@ void SettingsManager::saveWindowSize(const QSize& size) {
     if (size.width() <= 0 || size.height() <= 0) return;
     m_settings.setValue("window/width", size.width());
     m_settings.setValue("window/height", size.height());
+    syncSettings();
+}
+
+void SettingsManager::saveWindowGeometry(const QPoint& pos, const QSize& size) {
+    m_settings.setValue("window/posX", pos.x());
+    m_settings.setValue("window/posY", pos.y());
+    if (size.width() > 0 && size.height() > 0) {
+        m_settings.setValue("window/width", size.width());
+        m_settings.setValue("window/height", size.height());
+    }
     syncSettings();
 }
 

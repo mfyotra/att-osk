@@ -19,6 +19,8 @@ public:
 
     QSize loadWindowSize(const QSize& defaultSize) const;
     void saveWindowSize(const QSize& size);
+    // Save position and size with one sync (used by the debounced geometry save).
+    void saveWindowGeometry(const QPoint& pos, const QSize& size);
 
     // Wayland RemoteDesktop portal restore token (best-effort persistence). Empty if none.
     QString loadPortalRestoreToken() const;
