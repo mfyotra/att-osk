@@ -411,7 +411,6 @@ bool KeyboardWindow::applyOverlayTopLeft(const QPoint& target, const char* sourc
         const QSize screenSize = screen ? screen->size() : QSize();
         if (screenSize.width() <= 0 || screenSize.height() <= 0) return false;
 
-        const int w = std::max(1, width());
         const int h = std::max(1, height());
         const int barH = m_legendBar ? std::max(0, m_legendBar->height()) : 0;
 
@@ -1078,7 +1077,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
             }
 #endif
         };
-        auto settle = [&](int ms) {
+        auto pumpEvents = [&](int ms) {
             QElapsedTimer t;
             t.start();
             while (t.elapsed() < ms) {
@@ -1091,10 +1090,9 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
 
         QWidget* target = m_legendBar ? static_cast<QWidget*>(m_legendBar) : this;
         const QPoint grabLocal = QPoint(std::max(1, target->width()) / 2, std::max(1, target->height()) / 2);
-        const QPoint grabWindow = target->mapTo(this, grabLocal);
 
         placeOverlay(100, 100);
-        settle(300);
+        pumpEvents(300);
 
         if (m_overlayActive) {
             QScreen* sc = (windowHandle() && windowHandle()->screen()) ? windowHandle()->screen()
@@ -1102,9 +1100,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
             const QSize ss = sc ? sc->size() : QSize();
             const int sw = ss.width();
             const int sh = ss.height();
-            const int w = std::max(1, width());
             const int h = std::max(1, height());
-            (void)w;
 
             auto clampTop = [&](QPoint p) {
                 const int keepVisible = oskMinKeepVisible(this, m_legendBar);
@@ -1175,7 +1171,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
 
             // 2) Clamp: an extreme move must land on the safe edge, not off-screen.
             placeOverlay(100, 100);
-            settle(200);
+            pumpEvents(200);
             const QPoint clampExpected = clampTop(startTop + QPoint(100000, -100000));
             const int clampB = std::max(0, sh - (clampExpected.y() + h));
             QMouseEvent press2(QEvent::MouseButtonPress, grabLocal, QPoint(0, 0), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);

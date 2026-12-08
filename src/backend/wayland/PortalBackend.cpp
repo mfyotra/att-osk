@@ -417,9 +417,9 @@ if (debugBackendEnabled()) {
         const bool hasRestore = results.contains(QStringLiteral("restore_token"));
         const QString restoreToken = results.value(QStringLiteral("restore_token")).toString();
 if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] Start result devices=%u keyboard=%s restore_token_present=%s restore_token_len=%d restore_token_provided=%s persist_mode=%d\n",
+    std::fprintf(stderr, "[PortalBackend] Start result devices=%u keyboard=%s restore_token_present=%s restore_token_len=%lld restore_token_provided=%s persist_mode=%d\n",
                  devices, (devices & kKeyboardDevice) ? "yes" : "no",
-                 hasRestore ? "yes" : "no", restoreToken.size(),
+                 hasRestore ? "yes" : "no", static_cast<long long>(restoreToken.size()),
                  m_restoreTokenWasProvided ? "yes" : "no", m_persistModeUsed);
     std::fflush(stderr);
 }
