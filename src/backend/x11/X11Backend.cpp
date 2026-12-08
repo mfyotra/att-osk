@@ -10,6 +10,7 @@
 #include <QSocketNotifier>
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace osk::backend::x11 {
@@ -73,6 +74,22 @@ bool isLetterLabel(const QString& label) {
 
 const char* pressReleaseStr(bool press) { return press ? "press" : "release"; }
 
+int x11ErrorHandler(Display*, XErrorEvent* event) {
+    std::fprintf(stderr, "[X11Backend] X protocol error: request=%d error_code=%d\n",
+                 event ? int(event->request_code) : -1, event ? int(event->error_code) : -1);
+    std::fflush(stderr);
+    return 0; // Ignore: hints and injection must not terminate the process on a stale window.
+}
+
+int x11IoErrorHandler(Display*) {
+    // Xlib requires that this handler not return. Log and exit deterministically instead of
+    // letting the default handler do it without context. In portal mode no X connection is
+    // opened at all, so this path only applies when X11 injection is the active backend.
+    std::fprintf(stderr, "[X11Backend] X11 connection lost; shutting down.\n");
+    std::fflush(stderr);
+    std::_Exit(1);
+}
+
 } // namespace
 
 X11Backend::X11Backend(QObject* parent) : QObject(parent) {}
@@ -85,6 +102,10 @@ X11Backend::~X11Backend() {
 
 bool X11Backend::openDisplay() {
     if (m_display) return true;
+    // Install once per process: a protocol error (for example a stale window id) must not kill
+    // the keyboard, and a lost connection exits with a clear message.
+    XSetErrorHandler(x11ErrorHandler);
+    XSetIOErrorHandler(x11IoErrorHandler);
     m_display = XOpenDisplay(nullptr); // uses DISPLAY env
     if (!m_display) return false;
     m_screen = DefaultScreen(m_display);

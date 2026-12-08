@@ -196,7 +196,7 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
             "X11 fallback is off by default on Wayland. To opt in (X11/Xwayland windows only, "
             "not isolated by the portal), run with OSK_BACKEND=x11.");
     }
-    if (x11If()) {
+    if (x11If() && modeAllowsX11()) {
         for (const auto& l : x11If()->capabilities().limitations) {
             if (!m_caps.limitations.contains(l)) m_caps.limitations << l;
         }
@@ -225,8 +225,9 @@ void CompositeBackend::onPortalStateChanged(const QString& /*stateText*/) {
 }
 
 BackendCapabilities CompositeBackend::probe() {
-    // Probe X11 (sync) - preserves existing behavior/logs done by caller as needed.
-    if (x11If()) x11If()->probe();
+    // Open the X connection only when the mode can actually use it. On Wayland auto (portal
+    // only) this avoids touching Xwayland and avoids X11 limitations in the status.
+    if (x11If() && modeAllowsX11()) x11If()->probe();
     if (m_portal) m_portal->probe();
     updateActiveAndStatus(QStringLiteral("probe"));
     return m_caps;
