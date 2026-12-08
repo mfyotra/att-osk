@@ -1,0 +1,41 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  default:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev qt6-qpa-plugins \
+            libx11-dev libxtst-dev
+      - name: Configure
+        run: cmake -S . -B build -DOSK_WITH_LAYERSHELL=OFF
+      - name: Build
+        run: cmake --build build -j2
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure
+
+  portal-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev qt6-qpa-plugins
+      - name: Configure without X11
+        run: cmake -S . -B build -DOSK_WITH_X11=OFF -DOSK_WITH_LAYERSHELL=OFF
+      - name: Build
+        run: cmake --build build -j2
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure
