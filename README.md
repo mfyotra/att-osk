@@ -3,6 +3,8 @@
 On-screen keyboard for Linux desktops. Click keys to type into the application that was
 focused before you clicked.
 
+![att-osk on-screen keyboard](docs/screenshot.png)
+
 It is a normal desktop program: not a service, not a daemon, and not a network client.
 
 ## AI disclosure
