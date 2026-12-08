@@ -53,7 +53,7 @@ It does not read or store the text produced by those key events.
   - on Wayland, the portal restore token issued by your desktop.
 
   It does not contain typed text.
-- Nothing else. No log files by default, and the program creates no autostart entry,
+- Nothing else. The program creates no log files, and it creates no autostart entry,
   service, or system-wide file. `cmake --install` can copy files if you run it.
 
 ## Permission prompts: your choice
@@ -66,8 +66,8 @@ applications. The prompt comes from your desktop's portal, not from att-osk.
 
 Both answers are valid. att-osk requests the keyboard device only. It asks the portal to
 keep the permission until you revoke it (`persist_mode=2`) and stores the restore token
-if your desktop returns one. To remove a stored grant, delete the config file; some
-desktops also expose portal permissions in their privacy settings.
+if your desktop returns one. Deleting the config file removes att-osk's stored token;
+revoke the grant in your desktop's privacy or portal settings as well.
 
 On KDE Plasma 6.8 (the version tested here), the prompt includes a checkbox,
 "Allow the application to do this without asking next time". It appears because att-osk
@@ -93,9 +93,9 @@ Wayland windows, and it is not gated by the portal. The status line shows
 
 ## Logs and debugging
 
-Off by default. No log files are created.
+Off by default. The program itself creates no log files.
 
-- `OSK_DEBUG_BACKEND=1` — session/backend status. No typed text.
+- `OSK_DEBUG_BACKEND=1` — session/backend status. It never prints the portal restore token.
 - `OSK_DEBUG_KEYS=1` — one line per key with a key id and keysym (for example
   `keysym=0x61`). This can reveal what you typed, so it is useful only while
   troubleshooting.
@@ -103,6 +103,7 @@ Off by default. No log files are created.
   It does not read window contents.
 
 Output goes to the terminal that launched att-osk. It is not sent anywhere.
+`tools/check-requirements.sh` writes its own log under `$XDG_RUNTIME_DIR` with mode `0600`.
 
 ## Verify them yourself
 
@@ -159,8 +160,8 @@ portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
   [Known limitations](docs/KNOWN_LIMITATIONS.md).
 - Debug key logging can reveal what you typed. It is off by default.
 - The portal restore token is stored in the config file to avoid repeated prompts.
-  Deleting the file removes the stored grant. Some desktops also expose portal
-  permissions in their privacy settings.
+  Deleting the file removes att-osk's stored token; revoke the grant in your desktop's
+  privacy or portal settings as well.
 - A modified or malicious build can do anything your user can. The commands above can
   be used to check a build from this source.
 - Only the environment under [Tested](#tested) has been verified. Others are untested;

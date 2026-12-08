@@ -61,5 +61,6 @@ removed in the same place.
   events. X11 has no per-application input isolation.
 - `OSK_DEBUG_KEYS=1` prints each key's keysym to the terminal and can reveal what you
   typed. It is off by default.
-- The portal restore token is stored in the config file. Deleting the file removes the
-  stored grant. Some desktops also expose portal permissions in their privacy settings.
+- The portal restore token is stored in the config file. Deleting the file removes
+  att-osk's stored token; revoke the grant in your desktop's privacy or portal settings
+  as well.

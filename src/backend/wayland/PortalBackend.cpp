@@ -124,13 +124,23 @@ int keysymForAction(const QString& action) {
     return 0;
 }
 
+bool isSecretField(const QString& key) {
+    const QString k = key.toLower();
+    return k.contains(QStringLiteral("token")) || k.contains(QStringLiteral("secret"))
+        || k.contains(QStringLiteral("password"));
+}
+
 QString resultsSummary(const QVariantMap& results) {
     QStringList parts;
     for (auto it = results.cbegin(); it != results.cend(); ++it) {
         QString v;
-        const QVariant& val = it.value();
-        if (val.canConvert<QDBusObjectPath>()) v = val.value<QDBusObjectPath>().path();
-        else v = val.toString();
+        if (isSecretField(it.key())) {
+            v = QStringLiteral("<redacted>");
+        } else {
+            const QVariant& val = it.value();
+            if (val.canConvert<QDBusObjectPath>()) v = val.value<QDBusObjectPath>().path();
+            else v = val.toString();
+        }
         parts << QStringLiteral("%1=%2").arg(it.key(), v);
     }
     return parts.join(QStringLiteral(", "));
