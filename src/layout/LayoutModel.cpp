@@ -6,9 +6,72 @@
 #include <QJsonObject>
 #include <QSet>
 
+#include <cmath>
+#include <algorithm>
+
 namespace osk::layout {
 
 namespace {
+
+// Bounds keep every later double->int conversion inside int range and reject absurd files.
+constexpr qint64 kMaxLayoutBytes = 256 * 1024;
+constexpr int kMaxKeys = 512;
+constexpr double kMaxCoordU = 10000.0;
+constexpr double kMaxScale = 1000.0;
+
+bool isFinite(double v) { return std::isfinite(v); }
+
+bool isSingleCodePoint(const QString& s) {
+    if (s.isEmpty()) return false;
+    if (s.size() == 1) return !s.at(0).isSurrogate();
+    return s.size() == 2 && s.at(0).isHighSurrogate() && s.at(1).isLowSurrogate();
+}
+
+bool isKnownAction(const QString& action) {
+    static const QSet<QString> actions = {
+        QStringLiteral("Return"), QStringLiteral("BackSpace"), QStringLiteral("Tab"),
+        QStringLiteral("Escape"), QStringLiteral("space"), QStringLiteral("Shift_L"),
+        QStringLiteral("Shift_R"), QStringLiteral("Control_L"), QStringLiteral("Control_R"),
+        QStringLiteral("Alt_L"), QStringLiteral("Alt_R"), QStringLiteral("Super_L"),
+        QStringLiteral("Super_R"), QStringLiteral("Caps_Lock"), QStringLiteral("Num_Lock"),
+        QStringLiteral("Scroll_Lock"), QStringLiteral("Menu"), QStringLiteral("Print"),
+        QStringLiteral("Pause"), QStringLiteral("Insert"), QStringLiteral("Delete"),
+        QStringLiteral("Home"), QStringLiteral("End"), QStringLiteral("Prior"),
+        QStringLiteral("Next"), QStringLiteral("Up"), QStringLiteral("Down"),
+        QStringLiteral("Left"), QStringLiteral("Right"), QStringLiteral("F1"),
+        QStringLiteral("F2"), QStringLiteral("F3"), QStringLiteral("F4"),
+        QStringLiteral("F5"), QStringLiteral("F6"), QStringLiteral("F7"),
+        QStringLiteral("F8"), QStringLiteral("F9"), QStringLiteral("F10"),
+        QStringLiteral("F11"), QStringLiteral("F12"),
+    };
+    return actions.contains(action);
+}
+
+bool actionAllowedForKind(KeyKind kind, const QString& action) {
+    if (action.isEmpty()) return kind == KeyKind::Char;
+    switch (kind) {
+    case KeyKind::Char:
+        return action == QLatin1String("space");
+    case KeyKind::Modifier:
+        return action == QLatin1String("Shift_L") || action == QLatin1String("Shift_R")
+            || action == QLatin1String("Control_L") || action == QLatin1String("Control_R")
+            || action == QLatin1String("Alt_L") || action == QLatin1String("Alt_R")
+            || action == QLatin1String("Super_L") || action == QLatin1String("Super_R");
+    case KeyKind::Lock:
+        return action == QLatin1String("Caps_Lock") || action == QLatin1String("Num_Lock")
+            || action == QLatin1String("Scroll_Lock");
+    case KeyKind::Action:
+    case KeyKind::Navigation:
+        return isKnownAction(action);
+    }
+    return false;
+}
+
+bool rectanglesOverlap(const LayoutKey& a, const LayoutKey& b) {
+    const double ix = std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x);
+    const double iy = std::min(a.y + a.h, b.y + b.h) - std::max(a.y, b.y);
+    return ix > 1e-9 && iy > 1e-9;
+}
 
 KeyKind parseKind(const QString& kindStr, bool* ok) {
     *ok = true;
@@ -59,6 +122,10 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
     if (!file.open(QIODevice::ReadOnly)) {
         return fail(QString("Failed to open layout file: %1").arg(path));
     }
+    if (file.size() > kMaxLayoutBytes) {
+        return fail(QString("Layout file is too large: %1 bytes (limit %2)")
+                        .arg(file.size()).arg(kMaxLayoutBytes));
+    }
 
     const QByteArray data = file.readAll();
     QJsonParseError parseError;
@@ -80,7 +147,12 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
     if (!metaObj.contains("version") || !metaObj.value("version").isDouble()) {
         return fail("meta: missing or invalid 'version'");
     }
-    model.meta.version = metaObj.value("version").toInt();
+    const double versionValue = metaObj.value("version").toDouble();
+    if (!isFinite(versionValue) || versionValue < 0 || versionValue > 100
+        || std::floor(versionValue) != versionValue) {
+        return fail("meta: 'version' out of range");
+    }
+    model.meta.version = static_cast<int>(versionValue);
     if (!requireNumber(metaObj, "unitPxAt100", &model.meta.unitPxAt100, errorOut, "meta")) return std::nullopt;
     if (!requireNumber(metaObj, "padding", &model.meta.padding, errorOut, "meta")) return std::nullopt;
 
@@ -109,6 +181,19 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
     if (model.meta.unitPxAt100 <= 0 || model.meta.contentWidthU <= 0 || model.meta.contentHeightU <= 0) {
         return fail("meta: unitPxAt100 and contentSizeU must be positive");
     }
+    if (!isFinite(model.meta.unitPxAt100) || model.meta.unitPxAt100 > kMaxScale
+        || !isFinite(model.meta.padding) || model.meta.padding < 0 || model.meta.padding > kMaxScale
+        || !isFinite(model.meta.contentWidthU) || model.meta.contentWidthU > kMaxCoordU
+        || !isFinite(model.meta.contentHeightU) || model.meta.contentHeightU > kMaxCoordU
+        || !isFinite(model.meta.keyGap) || model.meta.keyGap < 0 || model.meta.keyGap > kMaxScale
+        || !isFinite(model.meta.rowFuncGap) || model.meta.rowFuncGap < 0
+        || model.meta.rowFuncGap > kMaxScale
+        || !isFinite(model.meta.mainNavGap) || model.meta.mainNavGap < 0
+        || model.meta.mainNavGap > kMaxScale
+        || !isFinite(model.meta.navPadGap) || model.meta.navPadGap < 0
+        || model.meta.navPadGap > kMaxScale) {
+        return fail("meta: values out of range or not finite");
+    }
 
     // rows (optional but validated if present)
     if (root.contains("rows")) {
@@ -122,6 +207,10 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
             if (!requireString(ro, "id", &row.id, errorOut, "rows")) return std::nullopt;
             if (!requireNumber(ro, "y", &row.y, errorOut, "rows")) return std::nullopt;
             if (!requireNumber(ro, "h", &row.h, errorOut, "rows")) return std::nullopt;
+            if (!isFinite(row.y) || row.y < 0 || row.y > kMaxCoordU
+                || !isFinite(row.h) || row.h <= 0 || row.h > kMaxCoordU) {
+                return fail(QString("rows: row '%1' geometry out of range").arg(row.id));
+            }
             if (rowIds.contains(row.id)) return fail(QString("rows: duplicate id '%1'").arg(row.id));
             rowIds.insert(row.id);
             model.rows.append(row);
@@ -135,6 +224,9 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
     const QJsonArray keysArr = root.value("keys").toArray();
     if (keysArr.isEmpty()) {
         return fail("Layout: 'keys' array must not be empty");
+    }
+    if (keysArr.size() > kMaxKeys) {
+        return fail(QString("Layout: too many keys (%1, limit %2)").arg(keysArr.size()).arg(kMaxKeys));
     }
 
     QSet<QString> keyIds;
@@ -170,11 +262,14 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
         if (!validGroups.contains(key.group)) {
             return fail(QString("%1: invalid group '%2'").arg(ctx, key.group));
         }
-        if (key.w <= 0.0 || key.h <= 0.0) {
-            return fail(QString("%1: key '%2' has non-positive size").arg(ctx, key.id));
+        if (!isFinite(key.x) || !isFinite(key.y) || !isFinite(key.w) || !isFinite(key.h)) {
+            return fail(QString("%1: key '%2' has a non-finite geometry").arg(ctx, key.id));
         }
-        if (key.x < 0.0 || key.y < 0.0) {
-            return fail(QString("%1: key '%2' has negative position").arg(ctx, key.id));
+        if (key.w <= 0.0 || key.h <= 0.0 || key.w > kMaxCoordU || key.h > kMaxCoordU) {
+            return fail(QString("%1: key '%2' size out of range").arg(ctx, key.id));
+        }
+        if (key.x < 0.0 || key.y < 0.0 || key.x > kMaxCoordU || key.y > kMaxCoordU) {
+            return fail(QString("%1: key '%2' position out of range").arg(ctx, key.id));
         }
 
         if (ko.contains("shortLabel") && ko.value("shortLabel").isString()) {
@@ -192,11 +287,28 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
         if (ko.contains("action") && ko.value("action").isString()) {
             key.action = ko.value("action").toString();
         }
+        if (!key.symbol.isEmpty() && !isSingleCodePoint(key.symbol)) {
+            return fail(QString("%1: key '%2' symbol must be one code point").arg(ctx, key.id));
+        }
+        if (!actionAllowedForKind(key.kind, key.action)) {
+            return fail(QString("%1: action '%2' is not valid for kind '%3'")
+                            .arg(ctx, key.action, kindStr));
+        }
         key.stickyEligible = ko.value("stickyEligible").toBool(false);
         key.toggleLock = ko.value("toggleLock").toBool(false);
         key.spansRows = ko.value("spansRows").toBool(false);
 
         model.keys.append(key);
+    }
+
+    // Overlapping key rectangles make hit-testing ambiguous; reject them.
+    for (qsizetype i = 0; i < model.keys.size(); ++i) {
+        for (qsizetype j = i + 1; j < model.keys.size(); ++j) {
+            if (rectanglesOverlap(model.keys.at(i), model.keys.at(j))) {
+                return fail(QString("Layout: keys '%1' and '%2' overlap")
+                                .arg(model.keys.at(i).id, model.keys.at(j).id));
+            }
+        }
     }
 
     return model;

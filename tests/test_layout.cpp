@@ -2,6 +2,10 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 
 #include "layout/LayoutModel.h"
 
@@ -12,6 +16,7 @@ private slots:
     void loadsClassicTkl();
     void failsOnInvalid();
     void failsOnMissing();
+    void rejectsUnsafeLayouts();
 };
 
 static QString layoutPath() {
@@ -71,6 +76,100 @@ void LayoutTest::failsOnMissing() {
     auto model = osk::layout::LayoutModel::loadFromFile("/tmp/att-osk-does-not-exist-12345.json", &err);
     QVERIFY(!model.has_value());
     QVERIFY(!err.isEmpty());
+}
+
+void LayoutTest::rejectsUnsafeLayouts() {
+    const QString base = layoutPath();
+    QVERIFY2(!base.isEmpty(), "Could not locate classic-tkl.json for test");
+    QFile baseFile(base);
+    QVERIFY(baseFile.open(QIODevice::ReadOnly));
+    const QJsonObject original = QJsonDocument::fromJson(baseFile.readAll()).object();
+    baseFile.close();
+    QVERIFY(!original.isEmpty());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    auto writeVariant = [&](const QString& name, const QJsonObject& root) -> QString {
+        const QString path = dir.filePath(name);
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return {};
+        f.write(QJsonDocument(root).toJson());
+        f.close();
+        return path;
+    };
+    auto expectRejected = [&](const QString& name, const QJsonObject& root) {
+        const QString path = writeVariant(name, root);
+        QVERIFY(!path.isEmpty());
+        QString err;
+        auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+        QVERIFY2(!model.has_value(), qPrintable(QString("accepted unsafe layout: %1").arg(name)));
+        QVERIFY(!err.isEmpty());
+    };
+
+    QJsonObject root = original;
+    QJsonArray keys = root.value("keys").toArray();
+
+    // Geometry far outside the allowed range.
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["w"] = 1e308;
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("huge-geometry.json", r);
+    }
+
+    // Multi-code-point symbol.
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["symbol"] = QStringLiteral("ab");
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("multi-symbol.json", r);
+    }
+
+    // Action that does not match the key kind.
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["kind"] = QStringLiteral("char");
+        k["action"] = QStringLiteral("Return");
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("kind-action-mismatch.json", r);
+    }
+
+    // Overlapping key rectangles.
+    {
+        QJsonObject a = keys.at(0).toObject();
+        QJsonObject b = keys.at(1).toObject();
+        b["x"] = a.value("x");
+        b["y"] = a.value("y");
+        QJsonArray bad = keys;
+        bad.replace(1, b);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("overlap.json", r);
+    }
+
+    // File larger than the size cap.
+    {
+        const QString path = dir.filePath("oversized.json");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QByteArray data = QJsonDocument(root).toJson();
+        data += QByteArray(300 * 1024, ' ');
+        f.write(data);
+        f.close();
+        QString err;
+        auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+        QVERIFY(!model.has_value());
+    }
 }
 
 QTEST_MAIN(LayoutTest)
