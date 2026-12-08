@@ -732,8 +732,7 @@ void PortalBackend::shutdown() {
     // Do not destroy interface object during arbitrary teardown sequences beyond Qt parent ownership;
     // state becomes idle/unavailable for further use.
     if (m_state == PortalState::Authorized || m_state == PortalState::WaitingPermission) {
-        m_state = PortalState::Idle;
-        updateCaps();
+        setState(PortalState::Idle); // emits stateChanged so the UI reflects shutdown
     }
 }
 

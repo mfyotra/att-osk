@@ -184,8 +184,9 @@ int main(int argc, char* argv[]) {
     composite->startAsync();
 
     // Clean shutdown (window close / quit / SIGINT / SIGTERM): release held modifiers, close portal session, close X11.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, [backend]() {
-        if (backend) backend->shutdown();
+    // Capture a raw pointer: the lambda must not extend the backend lifetime past the settings object.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [rawBackend = backend.get()]() {
+        if (rawBackend) rawBackend->shutdown();
     });
 
     osk::ui::KeyboardWindow window(*modelOpt, backend, &settingsMgr);
