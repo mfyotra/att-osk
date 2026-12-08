@@ -193,6 +193,9 @@ cmake --build build -j4
 ./build/att-osk
 ```
 
+Only one instance runs at a time; a second launch exits with a message instead of competing
+for the portal session and config file.
+
 ## Tested
 
 - CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland session.

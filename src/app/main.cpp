@@ -3,7 +3,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLockFile>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QDebug>
 #include <QtGlobal>
 
@@ -143,6 +145,18 @@ int main(int argc, char* argv[]) {
                      layoutPath.toUtf8().constData(), static_cast<int>(modelOpt->keys.size()));
         std::fflush(stdout);
         return 0;
+    }
+
+    // Refuse a second instance: two keyboards would fight over the same portal session and
+    // config file. The lock lives in the per-user runtime directory when available.
+    QString lockDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (lockDir.isEmpty()) lockDir = QDir::tempPath();
+    QLockFile instanceLock(QDir(lockDir).filePath(QStringLiteral("att-osk.lock")));
+    if (!instanceLock.tryLock(100)) {
+        const QString msg = QStringLiteral("att-osk is already running.");
+        qCritical().noquote() << msg;
+        QMessageBox::critical(nullptr, QStringLiteral("att-osk"), msg);
+        return 4;
     }
 
     // Composite backend (X11 + Wayland portal). The mode is auto unless OSK_BACKEND says otherwise.
