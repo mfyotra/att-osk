@@ -102,7 +102,8 @@ Off by default. The program itself creates no log files.
 - `OSK_DEBUG_KEYS=1` — one line per key with a key id and keysym (for example
   `keysym=0x61`). This can reveal what you typed, so it is useful only while
   troubleshooting.
-- `OSK_DEBUG_FOCUS=1` — adds the active X11 window id, obtained by running `xprop`.
+- `OSK_DEBUG_FOCUS=1` — adds the focus state as seen by Qt. No external process is
+  started.
   It does not read window contents.
 
 Output goes to the terminal that launched att-osk. It is not sent anywhere.

@@ -8,7 +8,6 @@
 #include <QMouseEvent>
 #include <QMoveEvent>
 #include <QPainter>
-#include <QProcess>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QCloseEvent>
@@ -988,20 +987,15 @@ void KeyboardWindow::updateRetryAffordance() {
 }
 
 QString KeyboardWindow::queryActiveWindowInfo() const {
-    // Debug-only, non-interactive: X11 root _NET_ACTIVE_WINDOW via xprop when available.
-    // Intentionally no KWin queryWindowInfo (parameterless DBus method; suspected interactive picker).
-    QString x11Info = QStringLiteral("x11=?");
-    QProcess xp;
-    xp.start(QStringLiteral("xprop"),
-             {QStringLiteral("-root"), QStringLiteral("_NET_ACTIVE_WINDOW")});
-    if (xp.waitForFinished(150)) {
-        x11Info = QStringLiteral("x11[%1]").arg(QString::fromUtf8(xp.readAllStandardOutput()).simplified());
-    } else {
-        x11Info = QStringLiteral("x11[unavailable]");
-        xp.kill();
-        xp.waitForFinished(50);
-    }
-    return x11Info;
+    // Debug-only. No external process: xprop could block the GUI on every press and release.
+    // Qt only knows this process's windows; cross-application focus is not queried.
+    const QWidget* active = QApplication::activeWindow();
+    const QWidget* focus = QApplication::focusWidget();
+    QString info = active
+        ? QStringLiteral("qtActiveWindow=0x%1").arg(active->winId(), 0, 16)
+        : QStringLiteral("qtActiveWindow=none");
+    if (focus) info += QStringLiteral(" qtFocus=0x%1").arg(focus->winId(), 0, 16);
+    return info;
 }
 
 static bool oskSelfCheckOnScreen(const QRect& frame, const QRect& screenGeom, int minVisiblePx) {
