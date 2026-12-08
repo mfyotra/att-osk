@@ -1,10 +1,10 @@
 # Known Limitations
 
-What has been tested, what has not, and what is unsupported by design. Only the
-environment below is verified. Anything not listed as tested is a guess, not a claim.
+What has been tested, what has not, and what is not supported. Only the environment
+below is verified. Anything not listed as tested is not verified.
 
-**Tested environment:** Arch Linux (CachyOS), KDE Plasma 6.8.3, KWin Wayland session,
-Xwayland present, 1920x1080.
+**Tested environment:** CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland
+session, Xwayland present, 1920x1080.
 
 ## Works in the tested environment
 
@@ -18,20 +18,21 @@ Xwayland present, 1920x1080.
   next launch. `att-osk.conf` is `0600`, its directory `0700`.
 - **Build and checks:** `ctest` passes (2/2) and `tools/check-requirements.sh` passes.
 
-## Required setup on KDE
+## KDE setup used in testing
 
-Native Wayland targets need a KWin Window Rule for the window class `att-osk`:
+In the tested setup, native Wayland targets received input only with a KWin Window Rule
+for the window class `att-osk`:
 
 - **Accept focus** = **Force No**
 - **Keep above** = **Force Yes**
 
-Without the rule, the keyboard window takes focus when clicked and native Wayland
-applications receive no input. The rule lives in the user's KDE settings, not in this
+Without the rule, the keyboard window took focus when clicked and native Wayland
+applications received no input. The rule lives in the user's KDE settings, not in this
 repository.
 
-To add it: System Settings → Window Management → Window Rules → add a rule for window
-class `att-osk`, set the two values above, then apply. To undo it: disable or remove the
-rule.
+The rule is added in System Settings → Window Management → Window Rules: add a rule for
+window class `att-osk`, set the two values above, then apply. It can be disabled or
+removed in the same place.
 
 ## Untested
 
@@ -44,13 +45,13 @@ rule.
 - IME and text-input composition.
 - Layer-shell behavior without LayerShellQt.
 
-## Unsupported by design
+## Not supported
 
 - **Fn key.** Firmware-level on most hardware.
 - **Characters not on the active layout.** Reported unsupported; no keyboard remapping.
 - **Touch and gestures.** Mouse and trackpad only.
-- **Per-key or per-application consent.** The portal grant covers the session until
-  revoked.
+- **Per-key or per-application consent.** The portal grant lasts until revoked or the
+  session closes; a stored restore token can carry it across launches.
 
 ## Security notes
 
@@ -60,5 +61,5 @@ rule.
   events. X11 has no per-application input isolation.
 - `OSK_DEBUG_KEYS=1` prints each key's keysym to the terminal and can reveal what you
   typed. It is off by default.
-- The portal restore token is stored in the config file. Delete the file to remove the
+- The portal restore token is stored in the config file. Deleting the file removes the
   stored grant. Some desktops also expose portal permissions in their privacy settings.

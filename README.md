@@ -23,6 +23,9 @@ on-screen keyboard instead.
 - Clicks, drags and scrolls on its own window.
 - `XDG_SESSION_TYPE`, `WAYLAND_DISPLAY` and `DISPLAY`, to choose an input path.
 - The layout file shipped in `data/layouts/` (key ids, labels, geometry).
+- The config file (window position, overlay margins, backend mode, portal token).
+- `OSK_BACKEND` and the `OSK_DEBUG_*` variables, when you set them.
+- The active X11 keyboard mapping when X11 injection is used, to resolve key symbols.
 
 It does not read other applications' contents, the clipboard, or your input history.
 There is no clipboard or screen-capture code in `src/`.
@@ -48,7 +51,8 @@ It does not read or store the text produced by those key events.
   - on Wayland, the portal restore token issued by your desktop.
 
   It does not contain typed text.
-- Nothing else. No log files by default. No autostart entry, service, or system-wide file.
+- Nothing else. No log files by default, and the program creates no autostart entry,
+  service, or system-wide file. `cmake --install` can copy files if you run it.
 
 ## Permission prompts: your choice
 
@@ -65,10 +69,10 @@ desktops also expose portal permissions in their privacy settings.
 
 On KDE Plasma 6.8 (the version tested here), the prompt includes a checkbox,
 "Allow the application to do this without asking next time". It appears because att-osk
-asks for a persistent grant, and it is checked by default. Leave it checked to skip the
-prompt on later launches; uncheck it to be asked again next launch. att-osk cannot
-change that default — the choice belongs to your desktop. Other portal implementations
-may word or lay out the prompt differently; only KDE has been tested here.
+asks for a persistent grant, and it is checked by default. Checked, it skips the prompt
+on later launches; unchecked, you are asked again next launch. att-osk cannot change
+that default — the choice belongs to your desktop. Other portal implementations may
+word or lay out the prompt differently; only KDE has been tested here.
 
 ### X11 opt-in on Wayland
 
@@ -91,8 +95,8 @@ Off by default. No log files are created.
 
 - `OSK_DEBUG_BACKEND=1` — session/backend status. No typed text.
 - `OSK_DEBUG_KEYS=1` — one line per key with a key id and keysym (for example
-  `keysym=0x61`). This can reveal what you typed. Enable it only while troubleshooting
-  and do not share the output.
+  `keysym=0x61`). This can reveal what you typed, so it is useful only while
+  troubleshooting.
 - `OSK_DEBUG_FOCUS=1` — adds the active X11 window id, obtained by running `xprop`.
   It does not read window contents.
 
@@ -126,7 +130,7 @@ strace -f -e trace=network ./build/att-osk
 ```
 
 On Wayland, `--self-check` uses the same portal permission prompt as a normal run.
-Grant it when asked, or the check will report that it cannot inject.
+Without the grant, the check reports that it cannot inject.
 
 `tools/check-requirements.sh` runs the build, the tests, a static scan for
 network/telemetry, clipboard, privileged-device and autostart patterns, and a runtime
@@ -142,23 +146,26 @@ portal.
   is no per-key consent.
 - **X11** (an X11 session, or the explicit X11 opt-in on Wayland): X11 has no
   per-application input isolation. Other programs connected to the same X server can
-  generally observe synthetic key events, including keys typed through att-osk. Do not
-  use X11 mode if you do not trust the other X11 clients in that session.
+  generally observe synthetic key events, including keys typed through att-osk. X11
+  mode is only appropriate when you trust the other X11 clients in that session.
 - The X11 opt-in on Wayland reaches X11/Xwayland windows only, not native Wayland windows.
+- In the tested KDE setup, native Wayland targets received input only with a KWin rule
+  (Accept focus = Force No, Keep above = Force Yes); see
+  [Known limitations](docs/KNOWN_LIMITATIONS.md).
 - Debug key logging can reveal what you typed. It is off by default.
-- The portal restore token is stored in the config file to avoid repeated prompts. Keep
-  the file private; delete it to remove the stored grant. Some desktops also expose
-  portal permissions in their privacy settings.
-- A modified or malicious build can do anything your user can. Build from this source and
-  use the checks above.
+- The portal restore token is stored in the config file to avoid repeated prompts.
+  Deleting the file removes the stored grant. Some desktops also expose portal
+  permissions in their privacy settings.
+- A modified or malicious build can do anything your user can. The commands above can
+  be used to check a build from this source.
 - Only the environment under [Tested](#tested) has been verified. Others are untested;
   the status line is the source of truth for what is active.
 
 ## Build
 
 Requires a C++20 compiler, CMake 3.20+, and distribution packages for Qt 6 (Core, Gui,
-Widgets, DBus), X11, XTest, xkbcommon, and LayerShellQt on Wayland. Do not build Qt from
-source.
+Widgets, DBus), X11, XTest, and xkbcommon. LayerShellQt is optional; without it the
+Wayland window falls back to a normal Qt window. Qt is not built from source.
 
 ```bash
 cmake -S . -B build
@@ -173,7 +180,7 @@ cmake --build build -j4
 
 ## Tested
 
-- Arch Linux, KDE Plasma 6.8.3, KWin Wayland session.
+- CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland session.
 - `./tools/check-requirements.sh` passes there.
 - X11 sessions, other compositors, and other screen sizes are untested.
 

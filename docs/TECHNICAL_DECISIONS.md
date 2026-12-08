@@ -1,11 +1,12 @@
 # Technical Decisions
 
-Decisions that shape the current implementation, with the reason and the cost.
+Decisions that shape the current implementation, with the reason and the cost. These
+describe this tree, not rules for forks.
 
 ## 1. Stack: C++20 + Qt 6 Widgets
 
-**Decision:** C++20, Qt 6 Widgets, CMake, GCC. No QML, no web runtime, no Electron,
-Node.js, Rust, or Docker.
+**Decision:** C++20, Qt 6 Widgets, CMake, GCC. This repository uses that stack; forks
+can choose another.
 
 **Why:** A small native desktop program with a classic widget look and distribution
 packages for Qt 6.
@@ -16,7 +17,8 @@ packages for Qt 6.
 
 **Decision:** UI, keyboard controller, layout manager, input backend interface, X11
 backend, Wayland backend, and settings manager. UI, controller, layout, and settings
-must not include X11 or Wayland headers.
+include no X11 or Wayland protocol headers. The UI uses the optional LayerShellQt
+wrapper for the Wayland overlay.
 
 **Why:** Keeps platform code isolated and makes the behavior testable without a display
 server.
@@ -25,8 +27,8 @@ server.
 
 ## 3. Wayland default: portal only
 
-**Decision:** On a Wayland session, `auto` selects the portal and never falls back to
-X11. X11 is available only with an explicit `OSK_BACKEND=x11` or `--backend=x11`.
+**Decision:** On a Wayland session, `auto` selects the portal and does not fall back to
+X11. X11 is available with an explicit `OSK_BACKEND=x11` or `--backend=x11`.
 On an X11 session, `auto` uses XTEST.
 
 **Why:** XTEST bypasses the desktop's permission prompt. Falling back to it silently
@@ -45,14 +47,14 @@ is authorized or X11 is requested.
 **Why:** The portal is the mechanism KDE actually exposes to ordinary clients on the
 tested session. It is consent-based and works without root or `/dev/uinput`.
 
-**Cost:** A portal permission is required. There is no per-key consent, and the grant
-lasts until revoked or the session closes. libei and `zwp_virtual_keyboard_v1` are not
-implemented.
+**Cost:** A portal permission is required. There is no per-key consent. The grant lasts
+until revoked or the session closes, and a stored restore token can carry it across
+launches. libei and `zwp_virtual_keyboard_v1` are not implemented.
 
 ## 5. X11 injection: XTEST, no remapping
 
 **Decision:** Inject through `XTestFakeKeyEvent` with keysym-to-keycode mapping. If a
-character is not on the active layout, report it unsupported. Do not temporarily remap
+character is not on the active layout, report it unsupported. The code does not remap
 the keyboard.
 
 **Why:** Remapping is racy and changes the user's keyboard for other applications.
@@ -72,10 +74,11 @@ the keyboard.
 
 **Decision:** Request non-activating, always-on-top behavior with Qt window flags. On
 Wayland, use a LayerShellQt overlay with keyboard interactivity disabled when available.
-On KDE, document the required KWin rule for native Wayland targets.
+In the tested KDE setup, native Wayland targets received input only with a KWin rule;
+the steps are in `docs/KNOWN_LIMITATIONS.md`.
 
-**Why:** The keyboard must not take focus from the target application. Layer-shell gives
-a stable overlay position without a window manager rule on Wayland.
+**Why:** The keyboard is designed not to take focus from the target application.
+Layer-shell gives a stable overlay position without a window manager rule on Wayland.
 
 **Cost:** Layer-shell is compositor-specific. Without LayerShellQt the program falls back
 to a normal window and behavior depends on the compositor.
@@ -83,18 +86,19 @@ to a normal window and behavior depends on the compositor.
 ## 8. Settings and privacy
 
 **Decision:** Store settings with `QSettings` in
-`${XDG_CONFIG_HOME:-~/.config}/att-osk/att-osk.conf`, and restrict the file to `0600`
+`${XDG_CONFIG_HOME:-~/.config}/att-osk/att-osk.conf`, with the file restricted to `0600`
 and its directory to `0700` after every write.
 
-**Why:** The file can contain a portal restore token. It should not be readable by other
-users. It contains no typed text.
+**Why:** The file can contain a portal restore token. It is kept readable only by the
+user. It contains no typed text.
 
 **Cost:** The program changes permissions of an existing config file on startup.
 
 ## 9. Safety boundaries
 
-**Decision:** No root, `sudo`, `pkexec`, `setuid`, `/dev/uinput`, telemetry, network
-clients, clipboard access, screen capture, autostart entries, or system services.
+**Decision:** The code does not use root, `sudo`, `pkexec`, `setuid`, `/dev/uinput`,
+telemetry, network clients, clipboard access, screen capture, autostart entries, or
+system services.
 
 **Why:** The program only needs to inject key events through the session's existing
 input path.
@@ -102,7 +106,7 @@ input path.
 **Cost:** Environments where neither XTEST nor the portal is available cannot be
 supported.
 
-## 10. Deliberately out of scope
+## 10. Out of scope
 
 - Fn keys (firmware-level on most hardware).
 - Touch and gesture input.
