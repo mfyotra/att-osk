@@ -264,17 +264,6 @@ void PortalBackend::requestSession() {
         return;
     }
 
-    if (!m_responseConnected) {
-        m_responseConnected = QDBusConnection::sessionBus().connect(
-            kPortalService, QString(), kRequestIface, QStringLiteral("Response"),
-            this, SLOT(onRequestResponse(uint,QVariantMap)));
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] subscribe Request::Response (all paths) result=%s\n",
-                 m_responseConnected ? "ok" : "failed");
-    std::fflush(stderr);
-}
-    }
-
     m_sessionClosedSeen = false;
     m_sessionHandle.clear();
     setState(PortalState::WaitingPermission);
@@ -290,6 +279,11 @@ void PortalBackend::startCreateSession() {
     opts.insert(QStringLiteral("handle_token"), m_reqToken);
     opts.insert(QStringLiteral("session_handle_token"), m_sessionToken);
     m_phase = Phase::CreateSession;
+    if (!subscribeRequestResponse(m_expectedRequest)) {
+        setState(PortalState::Unavailable, QStringLiteral("cannot subscribe to request response"));
+        m_phase = Phase::None;
+        return;
+    }
 if (debugBackendEnabled()) {
     std::fprintf(stderr, "[PortalBackend] CALL CreateSession expectedRequest=%s expectedSession=%s\n",
                  m_expectedRequest.toUtf8().constData(), m_expectedSession.toUtf8().constData());
@@ -329,6 +323,11 @@ void PortalBackend::startSelectDevices() {
         }
     }
     m_phase = Phase::SelectDevices;
+    if (!subscribeRequestResponse(m_expectedRequest)) {
+        setState(PortalState::Unavailable, QStringLiteral("cannot subscribe to request response"));
+        m_phase = Phase::None;
+        return;
+    }
     if (debugBackendEnabled()) {
         std::fprintf(stderr, "[PortalBackend] CALL SelectDevices session=%s types=1 persist_mode=2 expectedRequest=%s\n",
                      m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
@@ -352,6 +351,11 @@ void PortalBackend::startStartSession() {
     opts.insert(QStringLiteral("handle_token"), m_reqToken);
     const QString parentWindow;
     m_phase = Phase::Start;
+    if (!subscribeRequestResponse(m_expectedRequest)) {
+        setState(PortalState::Unavailable, QStringLiteral("cannot subscribe to request response"));
+        m_phase = Phase::None;
+        return;
+    }
 if (debugBackendEnabled()) {
     std::fprintf(stderr, "[PortalBackend] CALL Start session=%s expectedRequest=%s (permission prompt may appear)\n",
                  m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
@@ -366,6 +370,24 @@ if (debugBackendEnabled()) {
 }
         setState(PortalState::Unavailable, QStringLiteral("Start failed"));
     }
+}
+
+bool PortalBackend::subscribeRequestResponse(const QString& requestPath) {
+    if (requestPath.isEmpty()) return false;
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (requestPath != m_subscribedRequestPath && !m_subscribedRequestPath.isEmpty()) {
+        bus.disconnect(kPortalService, m_subscribedRequestPath, kRequestIface,
+                       QStringLiteral("Response"), this, SLOT(onRequestResponse(uint,QVariantMap)));
+    }
+    const bool ok = bus.connect(kPortalService, requestPath, kRequestIface,
+                                QStringLiteral("Response"), this, SLOT(onRequestResponse(uint,QVariantMap)));
+    if (debugBackendEnabled()) {
+        std::fprintf(stderr, "[PortalBackend] subscribe Request::Response path=%s result=%s\n",
+                     requestPath.toUtf8().constData(), ok ? "ok" : "failed");
+        std::fflush(stderr);
+    }
+    m_subscribedRequestPath = ok ? requestPath : QString();
+    return ok;
 }
 
 void PortalBackend::subscribeSessionClosed() {
@@ -676,6 +698,12 @@ if (debugBackendEnabled()) {
 
 void PortalBackend::shutdown() {
     releaseAllModifiers();
+    if (!m_subscribedRequestPath.isEmpty()) {
+        QDBusConnection::sessionBus().disconnect(
+            kPortalService, m_subscribedRequestPath, kRequestIface,
+            QStringLiteral("Response"), this, SLOT(onRequestResponse(uint,QVariantMap)));
+        m_subscribedRequestPath.clear();
+    }
     closeSession();
     // Do not destroy interface object during arbitrary teardown sequences beyond Qt parent ownership;
     // state becomes idle/unavailable for further use.

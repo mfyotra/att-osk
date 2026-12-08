@@ -74,6 +74,7 @@ private:
     void startCreateSession();
     void startSelectDevices();
     void startStartSession();
+    bool subscribeRequestResponse(const QString& requestPath);
     void subscribeSessionClosed();
     QString requestPathFor(const QString& token) const;
     QString sessionPathFor(const QString& token) const;
@@ -113,7 +114,7 @@ private:
     // Portal session bookkeeping
     enum class Phase { None, CreateSession, SelectDevices, Start, Done };
     Phase m_phase = Phase::None;
-    bool m_responseConnected = false;
+    QString m_subscribedRequestPath;
     bool m_sessionClosedSeen = false;
     QString m_sessionHandle;
     QString m_sessionToken;
