@@ -108,6 +108,7 @@ target_include_directories(att-osk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(att-osk PRIVATE
     OSK_INSTALL_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/att-osk"
     OSK_SOURCE_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    OSK_VERSION="${PROJECT_VERSION}"
 )
 target_link_libraries(att-osk PRIVATE
     osk_ui

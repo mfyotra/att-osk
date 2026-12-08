@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -99,19 +100,44 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("att-osk"));
     app.setOrganizationName(QStringLiteral("att-osk"));
+#ifdef OSK_VERSION
+    app.setApplicationVersion(QStringLiteral(OSK_VERSION));
+#endif
     app.setQuitOnLastWindowClosed(true);
 
-    // Advanced, one-run backend override. Does not change the saved setting.
-    // On Wayland, auto is portal-only; use --backend=x11 (or OSK_BACKEND=x11) to opt in.
-    for (const QString& arg : app.arguments()) {
-        if (arg.startsWith(QStringLiteral("--backend="))) {
-            const QString m = arg.mid(QStringLiteral("--backend=").size()).trimmed().toLower();
-            if (m == QLatin1String("auto") || m == QLatin1String("wayland") || m == QLatin1String("x11")) {
-                qputenv("OSK_BACKEND", m.toUtf8());
-            } else {
-                std::fprintf(stderr, "att-osk: ignoring --backend value '%s' (use auto, wayland, or x11)\n",
-                             m.toUtf8().constData());
-            }
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Floating on-screen keyboard for X11 and Wayland."));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    const QCommandLineOption backendOption(
+        QStringLiteral("backend"),
+        QStringLiteral("Backend for this run: auto, x11, or wayland."),
+        QStringLiteral("mode"));
+    const QCommandLineOption selfCheckOption(
+        QStringLiteral("self-check"),
+        QStringLiteral("Run the local checks without typing into any window."));
+    const QCommandLineOption selfCheckInjectOption(
+        QStringLiteral("self-check-inject"),
+        QStringLiteral("Run the checks and type one key into the focused window."));
+    const QCommandLineOption checkLayoutOption(
+        QStringLiteral("check-layout"),
+        QStringLiteral("Print the resolved layout path and key count, then exit."));
+    parser.addOption(backendOption);
+    parser.addOption(selfCheckOption);
+    parser.addOption(selfCheckInjectOption);
+    parser.addOption(checkLayoutOption);
+    parser.process(app);
+
+    // Advanced, one-run backend override. On Wayland, auto is portal-only; use --backend=x11
+    // (or OSK_BACKEND=x11) to opt in. It never changes a saved setting.
+    if (parser.isSet(backendOption)) {
+        const QString mode = parser.value(backendOption).trimmed().toLower();
+        if (mode == QLatin1String("auto") || mode == QLatin1String("wayland") || mode == QLatin1String("x11")) {
+            qputenv("OSK_BACKEND", mode.toUtf8());
+        } else {
+            std::fprintf(stderr, "att-osk: invalid --backend value '%s' (use auto, wayland, or x11)\n",
+                         mode.toUtf8().constData());
+            return 2;
         }
     }
 
@@ -140,7 +166,7 @@ int main(int argc, char* argv[]) {
 
     // Non-interactive layout check: useful for installed-build smoke tests. Does not touch
     // the backend, the portal, or the window.
-    if (app.arguments().contains(QStringLiteral("--check-layout"))) {
+    if (parser.isSet(checkLayoutOption)) {
         std::fprintf(stdout, "att-osk: layout=%s keys=%d\n",
                      layoutPath.toUtf8().constData(), static_cast<int>(modelOpt->keys.size()));
         std::fflush(stdout);
@@ -190,8 +216,8 @@ int main(int argc, char* argv[]) {
     });
 
     osk::ui::KeyboardWindow window(*modelOpt, backend, &settingsMgr);
-    const bool selfCheck = app.arguments().contains(QStringLiteral("--self-check"));
-    const bool selfCheckInject = app.arguments().contains(QStringLiteral("--self-check-inject"));
+    const bool selfCheck = parser.isSet(selfCheckOption);
+    const bool selfCheckInject = parser.isSet(selfCheckInjectOption);
     if (!selfCheck && !selfCheckInject) {
         window.show();
     }
