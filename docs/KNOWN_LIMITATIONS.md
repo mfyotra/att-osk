@@ -11,7 +11,8 @@ session, Xwayland present, 1920x1080.
 - **X11 and Xwayland targets through XTEST:** typing letters, Shift, Caps Lock, Ctrl and
   Alt combinations, navigation keys, focus preservation, and always-on-top.
 - **Native Wayland targets through the portal (with the KDE rule below):** letters,
-  Shift, Caps Lock, Ctrl+C, Ctrl+V, arrow keys, and F1–F12.
+  Shift, Caps Lock, Ctrl+C, Ctrl+V, arrow keys, and F1–F12. Lock indicators are
+  app-internal because the portal does not report server lock state.
 - **Wayland window:** layer-shell overlay stays above, takes no keyboard focus, and is
   moved with the drag bar.
 - **Persistence:** a portal restore token returned by KDE is stored and accepted on the
@@ -37,6 +38,8 @@ removed in the same place.
 ## Untested
 
 - Plain X11 sessions (no Wayland) and the portal path there.
+- X11 lock-state mirroring: implemented and compiled, but not exercised on a live
+  X11/Xwayland session in this environment. Only the build and the existing tests ran.
 - Compositors and desktops other than KWin, and other portal implementations.
 - Screen sizes and scaling other than the tested setup, and multi-monitor movement.
 - F1–F12 through the X11 path.

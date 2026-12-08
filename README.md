@@ -75,6 +75,9 @@ on later launches; unchecked, you are asked again next launch. att-osk cannot ch
 that default — the choice belongs to your desktop. Other portal implementations may
 word or lay out the prompt differently; only KDE has been tested here.
 
+On the portal path, the Caps and Scroll Lock indicators are internal to att-osk: the
+portal does not report the desktop's lock state.
+
 ### X11 opt-in on Wayland
 
 X11 injection is off by default on Wayland because X11 has no per-application input
@@ -88,7 +91,8 @@ OSK_BACKEND=x11 ./build/att-osk
 
 This path uses XTEST and reaches X11/Xwayland windows only. It does not type into native
 Wayland windows, and it is not gated by the portal. The status line shows
-`Ready to type — X11/XTEST (X11 windows only)`.
+`Ready to type — X11/XTEST (X11 windows only)`. The Caps and Scroll Lock indicators mirror
+the X11 server, including toggles from a physical keyboard.
 
 ## Logs and debugging
 
