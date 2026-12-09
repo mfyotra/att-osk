@@ -1,10 +1,10 @@
 #include "layout/LayoutModel.h"
+#include "layout/KeySymbols.h"
 
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSet>
 
 #include <cmath>
 #include <algorithm>
@@ -25,26 +25,6 @@ bool isSingleCodePoint(const QString& s) {
     if (s.isEmpty()) return false;
     if (s.size() == 1) return !s.at(0).isSurrogate();
     return s.size() == 2 && s.at(0).isHighSurrogate() && s.at(1).isLowSurrogate();
-}
-
-bool isKnownAction(const QString& action) {
-    static const QSet<QString> actions = {
-        QStringLiteral("Return"), QStringLiteral("BackSpace"), QStringLiteral("Tab"),
-        QStringLiteral("Escape"), QStringLiteral("space"), QStringLiteral("Shift_L"),
-        QStringLiteral("Shift_R"), QStringLiteral("Control_L"), QStringLiteral("Control_R"),
-        QStringLiteral("Alt_L"), QStringLiteral("Alt_R"), QStringLiteral("Super_L"),
-        QStringLiteral("Super_R"), QStringLiteral("Caps_Lock"), QStringLiteral("Num_Lock"),
-        QStringLiteral("Scroll_Lock"), QStringLiteral("Menu"), QStringLiteral("Print"),
-        QStringLiteral("Pause"), QStringLiteral("Insert"), QStringLiteral("Delete"),
-        QStringLiteral("Home"), QStringLiteral("End"), QStringLiteral("Prior"),
-        QStringLiteral("Next"), QStringLiteral("Up"), QStringLiteral("Down"),
-        QStringLiteral("Left"), QStringLiteral("Right"), QStringLiteral("F1"),
-        QStringLiteral("F2"), QStringLiteral("F3"), QStringLiteral("F4"),
-        QStringLiteral("F5"), QStringLiteral("F6"), QStringLiteral("F7"),
-        QStringLiteral("F8"), QStringLiteral("F9"), QStringLiteral("F10"),
-        QStringLiteral("F11"), QStringLiteral("F12"),
-    };
-    return actions.contains(action);
 }
 
 bool actionAllowedForKind(KeyKind kind, const QString& action) {

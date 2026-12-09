@@ -1,5 +1,6 @@
 #include "backend/wayland/PortalBackend.h"
 
+#include "layout/KeySymbols.h"
 #include "settings/SettingsManager.h"
 
 #include <QCoreApplication>
@@ -33,95 +34,21 @@ constexpr auto kSessionIface = "org.freedesktop.portal.Session";
 constexpr auto kRequestIface = "org.freedesktop.portal.Request";
 constexpr uint32_t kKeyboardDevice = 1u;
 
-// X11 keysyms (from X11/keysymdef.h values) for NotifyKeyboardKeysym (no X11 headers here)
-constexpr int XK_space        = 0x0020;
-constexpr int XK_Return       = 0xff0d;
-constexpr int XK_BackSpace    = 0xff08;
-constexpr int XK_Tab          = 0xff09;
-constexpr int XK_Escape       = 0xff1b;
-constexpr int XK_Shift_L      = 0xffe1;
-constexpr int XK_Shift_R      = 0xffe2;
-constexpr int XK_Control_L    = 0xffe3;
-constexpr int XK_Control_R    = 0xffe4;
-constexpr int XK_Alt_L        = 0xffe9;
-constexpr int XK_Alt_R        = 0xffea;
-constexpr int XK_Super_L      = 0xffeb;
-constexpr int XK_Super_R      = 0xffec;
-constexpr int XK_Caps_Lock    = 0xffe5;
-constexpr int XK_Menu         = 0xff67;
-constexpr int XK_Print        = 0xff61;
-constexpr int XK_Scroll_Lock  = 0xff14;
-constexpr int XK_Pause        = 0xff13;
-constexpr int XK_Insert       = 0xff63;
-constexpr int XK_Delete       = 0xffff;
-constexpr int XK_Home         = 0xff50;
-constexpr int XK_End          = 0xff57;
-constexpr int XK_Prior        = 0xff55; // Page Up
-constexpr int XK_Next         = 0xff56; // Page Down
-constexpr int XK_Up           = 0xff52;
-constexpr int XK_Down         = 0xff54;
-constexpr int XK_Left         = 0xff51;
-constexpr int XK_Right        = 0xff53;
-constexpr int XK_F1           = 0xffbe;
-constexpr int XK_F2           = 0xffbf;
-constexpr int XK_F3           = 0xffc0;
-constexpr int XK_F4           = 0xffc1;
-constexpr int XK_F5           = 0xffc2;
-constexpr int XK_F6           = 0xffc3;
-constexpr int XK_F7           = 0xffc4;
-constexpr int XK_F8           = 0xffc5;
-constexpr int XK_F9           = 0xffc6;
-constexpr int XK_F10          = 0xffc7;
-constexpr int XK_F11          = 0xffc8;
-constexpr int XK_F12          = 0xffc9;
+// X11 keysyms used for internal state comparisons. The action-name table lives in
+// layout/KeySymbols.cpp; these numeric values keep X11 headers out of this module.
+constexpr int XK_space       = 0x0020; // XK_space
+constexpr int XK_Shift_L     = 0xffe1; // XK_Shift_L
+constexpr int XK_Shift_R     = 0xffe2; // XK_Shift_R
+constexpr int XK_Control_L   = 0xffe3; // XK_Control_L
+constexpr int XK_Control_R   = 0xffe4; // XK_Control_R
+constexpr int XK_Alt_L       = 0xffe9; // XK_Alt_L
+constexpr int XK_Alt_R       = 0xffea; // XK_Alt_R
+constexpr int XK_Super_L     = 0xffeb; // XK_Super_L
+constexpr int XK_Super_R     = 0xffec; // XK_Super_R
+constexpr int XK_Caps_Lock   = 0xffe5; // XK_Caps_Lock
 
 bool isLetterLabel(const QString& label) {
     return label.size() == 1 && label.at(0).isLetter() && label.at(0).unicode() >= 'A' && label.at(0).unicode() <= 'Z';
-}
-
-int keysymForAction(const QString& action) {
-    const QByteArray a = action.toLatin1();
-    if (a == "Return") return XK_Return;
-    if (a == "BackSpace") return XK_BackSpace;
-    if (a == "Tab") return XK_Tab;
-    if (a == "Escape") return XK_Escape;
-    if (a == "space" || a == "Space") return XK_space;
-    if (a == "Shift_L") return XK_Shift_L;
-    if (a == "Shift_R") return XK_Shift_R;
-    if (a == "Control_L") return XK_Control_L;
-    if (a == "Control_R") return XK_Control_R;
-    if (a == "Alt_L") return XK_Alt_L;
-    if (a == "Alt_R") return XK_Alt_R;
-    if (a == "Super_L") return XK_Super_L;
-    if (a == "Super_R") return XK_Super_R;
-    if (a == "Caps_Lock") return XK_Caps_Lock;
-    if (a == "Menu") return XK_Menu;
-    if (a == "Print") return XK_Print;
-    if (a == "Scroll_Lock") return XK_Scroll_Lock;
-    if (a == "Pause") return XK_Pause;
-    if (a == "F1") return XK_F1;
-    if (a == "F2") return XK_F2;
-    if (a == "F3") return XK_F3;
-    if (a == "F4") return XK_F4;
-    if (a == "F5") return XK_F5;
-    if (a == "F6") return XK_F6;
-    if (a == "F7") return XK_F7;
-    if (a == "F8") return XK_F8;
-    if (a == "F9") return XK_F9;
-    if (a == "F10") return XK_F10;
-    if (a == "F11") return XK_F11;
-    if (a == "F12") return XK_F12;
-    if (a == "Insert") return XK_Insert;
-    if (a == "Delete") return XK_Delete;
-    if (a == "Home") return XK_Home;
-    if (a == "End") return XK_End;
-    if (a == "Prior") return XK_Prior;
-    if (a == "Next") return XK_Next;
-    if (a == "Up") return XK_Up;
-    if (a == "Down") return XK_Down;
-    if (a == "Left") return XK_Left;
-    if (a == "Right") return XK_Right;
-    return 0;
 }
 
 bool isSecretField(const QString& key) {
@@ -546,7 +473,7 @@ PortalBackend::Mapping PortalBackend::resolveKey(const KeyAction& key) const {
     }
 
     if (key.kind == QStringLiteral("modifier") || key.kind == QStringLiteral("lock")) {
-        const int ks = keysymForAction(key.action);
+        const int ks = osk::layout::keysymForAction(key.action);
         if (ks == 0) {
             m.unsupported = true;
             m.reason = QStringLiteral("Unsupported modifier/lock: %1").arg(key.action);
@@ -562,7 +489,7 @@ PortalBackend::Mapping PortalBackend::resolveKey(const KeyAction& key) const {
     }
 
     if (key.kind == QStringLiteral("action") || key.kind == QStringLiteral("navigation")) {
-        const int ks = keysymForAction(key.action);
+        const int ks = osk::layout::keysymForAction(key.action);
         if (ks == 0) {
             m.unsupported = true;
             m.reason = QStringLiteral("Action/navigation not supported: %1").arg(key.action);

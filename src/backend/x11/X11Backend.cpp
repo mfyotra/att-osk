@@ -1,4 +1,5 @@
 #include "backend/x11/X11Backend.h"
+#include "layout/KeySymbols.h"
 
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -23,49 +24,7 @@ bool debugKeysEnabled() {
 }
 
 unsigned long keysymForAction(const QString& action) {
-    const QByteArray a = action.toLatin1();
-    if (a == "Return") return XK_Return;
-    if (a == "BackSpace") return XK_BackSpace;
-    if (a == "Tab") return XK_Tab;
-    if (a == "Escape") return XK_Escape;
-    if (a == "space" || a == "Space") return XK_space;
-    if (a == "Shift_L") return XK_Shift_L;
-    if (a == "Shift_R") return XK_Shift_R;
-    if (a == "Control_L") return XK_Control_L;
-    if (a == "Control_R") return XK_Control_R;
-    if (a == "Alt_L") return XK_Alt_L;
-    if (a == "Alt_R") return XK_Alt_R;
-    if (a == "Super_L") return XK_Super_L;
-    if (a == "Super_R") return XK_Super_R;
-    if (a == "Caps_Lock") return XK_Caps_Lock;
-    if (a == "Menu") return XK_Menu;
-    if (a == "Print") return XK_Print;
-    if (a == "Scroll_Lock") return XK_Scroll_Lock;
-    if (a == "Pause") return XK_Pause;
-    if (a == "F1") return XK_F1;
-    if (a == "F2") return XK_F2;
-    if (a == "F3") return XK_F3;
-    if (a == "F4") return XK_F4;
-    if (a == "F5") return XK_F5;
-    if (a == "F6") return XK_F6;
-    if (a == "F7") return XK_F7;
-    if (a == "F8") return XK_F8;
-    if (a == "F9") return XK_F9;
-    if (a == "F10") return XK_F10;
-    if (a == "F11") return XK_F11;
-    if (a == "F12") return XK_F12;
-    // Navigation and combination actions are not injected yet; the mapping is harmless.
-    if (a == "Insert") return XK_Insert;
-    if (a == "Delete") return XK_Delete;
-    if (a == "Home") return XK_Home;
-    if (a == "End") return XK_End;
-    if (a == "Prior") return XK_Prior;
-    if (a == "Next") return XK_Next;
-    if (a == "Up") return XK_Up;
-    if (a == "Down") return XK_Down;
-    if (a == "Left") return XK_Left;
-    if (a == "Right") return XK_Right;
-    return NoSymbol;
+    return static_cast<unsigned long>(osk::layout::keysymForAction(action));
 }
 
 bool isLetterLabel(const QString& label) {

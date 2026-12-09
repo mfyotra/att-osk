@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include "layout/KeySymbols.h"
 #include "layout/LayoutModel.h"
 
 class LayoutTest : public QObject {
@@ -17,6 +18,7 @@ private slots:
     void failsOnInvalid();
     void failsOnMissing();
     void rejectsUnsafeLayouts();
+    void sharedActionTable();
 };
 
 static QString layoutPath() {
@@ -144,6 +146,18 @@ void LayoutTest::rejectsUnsafeLayouts() {
         expectRejected("kind-action-mismatch.json", r);
     }
 
+    // Action name outside the shared table.
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["kind"] = QStringLiteral("action");
+        k["action"] = QStringLiteral("Not_An_Action");
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("unknown-action.json", r);
+    }
+
     // Overlapping key rectangles.
     {
         QJsonObject a = keys.at(0).toObject();
@@ -170,6 +184,65 @@ void LayoutTest::rejectsUnsafeLayouts() {
         auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
         QVERIFY(!model.has_value());
     }
+}
+
+void LayoutTest::sharedActionTable() {
+    struct Expected {
+        const char* action;
+        int keysym;
+        bool layoutAction;
+    };
+    const Expected expected[] = {
+        {"Return", 0xff0d, true},
+        {"BackSpace", 0xff08, true},
+        {"Tab", 0xff09, true},
+        {"Escape", 0xff1b, true},
+        {"space", 0x0020, true},
+        {"Space", 0x0020, false}, // backend alias only
+        {"Shift_L", 0xffe1, true},
+        {"Shift_R", 0xffe2, true},
+        {"Control_L", 0xffe3, true},
+        {"Control_R", 0xffe4, true},
+        {"Alt_L", 0xffe9, true},
+        {"Alt_R", 0xffea, true},
+        {"Super_L", 0xffeb, true},
+        {"Super_R", 0xffec, true},
+        {"Caps_Lock", 0xffe5, true},
+        {"Num_Lock", 0, true}, // validation-only
+        {"Scroll_Lock", 0xff14, true},
+        {"Menu", 0xff67, true},
+        {"Print", 0xff61, true},
+        {"Pause", 0xff13, true},
+        {"F1", 0xffbe, true},
+        {"F2", 0xffbf, true},
+        {"F3", 0xffc0, true},
+        {"F4", 0xffc1, true},
+        {"F5", 0xffc2, true},
+        {"F6", 0xffc3, true},
+        {"F7", 0xffc4, true},
+        {"F8", 0xffc5, true},
+        {"F9", 0xffc6, true},
+        {"F10", 0xffc7, true},
+        {"F11", 0xffc8, true},
+        {"F12", 0xffc9, true},
+        {"Insert", 0xff63, true},
+        {"Delete", 0xffff, true},
+        {"Home", 0xff50, true},
+        {"End", 0xff57, true},
+        {"Prior", 0xff55, true},
+        {"Next", 0xff56, true},
+        {"Up", 0xff52, true},
+        {"Down", 0xff54, true},
+        {"Left", 0xff51, true},
+        {"Right", 0xff53, true},
+    };
+    for (const auto& e : expected) {
+        const QString action = QString::fromLatin1(e.action);
+        QCOMPARE(osk::layout::keysymForAction(action), e.keysym);
+        QCOMPARE(osk::layout::isKnownAction(action), e.layoutAction);
+    }
+    QCOMPARE(osk::layout::keysymForAction(QStringLiteral("Nope")), 0);
+    QVERIFY(!osk::layout::isKnownAction(QStringLiteral("Nope")));
 }
 
 QTEST_MAIN(LayoutTest)

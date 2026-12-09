@@ -39,6 +39,7 @@ endif()
 
 add_library(osk_layout
     src/layout/LayoutModel.cpp
+    src/layout/KeySymbols.cpp
 )
 target_include_directories(osk_layout PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(osk_layout PUBLIC Qt6::Core)
