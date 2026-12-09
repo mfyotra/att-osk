@@ -5,7 +5,9 @@ focused before you clicked.
 
 ![att-osk on-screen keyboard](docs/screenshot.png)
 
-It is a normal desktop program: not a service, not a daemon, and not a network client.
+It is a normal desktop program: not a service, not a daemon, and not a network client. The
+exception is an explicitly remote `DISPLAY`: XTEST would then send key events over the
+network.
 
 ## AI disclosure
 
@@ -69,12 +71,12 @@ the desktop to remember the grant (`persist_mode=2`) and stores the restore toke
 desktop returns one. Deleting the config file removes att-osk's stored token; revoke the
 grant in your desktop's privacy or portal settings as well.
 
-On KDE Plasma 6.8 (the version tested here), the prompt includes a checkbox,
-"Allow the application to do this without asking next time". It appears because att-osk
-asks for a persistent grant, and it is checked by default. Checked, it skips the prompt
-on later launches; unchecked, you are asked again next launch. att-osk cannot change
-that default — the choice belongs to your desktop. Other portal implementations may
-word or lay out the prompt differently; only KDE has been tested here.
+On KDE Plasma 6.8 (the version tested here), a `--portal-persist` request includes a
+checkbox, "Allow the application to do this without asking next time", because att-osk
+then asks for a persistent grant. Checked, it skips the prompt on later launches;
+unchecked, you are asked again next launch. att-osk cannot change that default — the
+choice belongs to your desktop. Other portal implementations may word or lay out the
+prompt differently; only KDE has been tested here.
 
 On the portal path, the Caps and Scroll Lock indicators are internal to att-osk: the
 portal does not report the desktop's lock state.
@@ -111,6 +113,8 @@ Output goes to the terminal that launched att-osk. It is not sent anywhere.
 `tools/check-requirements.sh` writes its own log under `$XDG_RUNTIME_DIR` with mode `0600`.
 
 ## Verify them yourself
+
+These are smoke checks (pattern matches), not a security audit.
 
 ```bash
 # 1. No network or telemetry code in the application.
@@ -155,9 +159,9 @@ portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 
 - att-osk is not a sandbox or a security boundary. It runs with your user privileges.
 - **Wayland:** the portal permission is the gate. While the grant is active, att-osk can
-  send key events until you revoke it or close the portal session. With
-  `persist_mode=2` the grant can survive relaunches via the stored restore token. There
-  is no per-key consent.
+  send key events until you revoke it or it exits (the default `persist_mode=1` closes
+  the portal session on exit). With `--portal-persist` (`persist_mode=2`) the grant can
+  survive relaunches via the stored restore token. There is no per-key consent.
 - **X11** (an X11 session, or the explicit X11 opt-in on Wayland): X11 has no
   per-application input isolation. Other programs connected to the same X server can
   generally observe synthetic key events, including keys typed through att-osk. X11
@@ -178,8 +182,9 @@ portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 ## Build
 
 Requires a C++20 compiler, CMake 3.20+, and distribution packages for Qt 6 (Core, Gui,
-Widgets, DBus) and, for the default build, X11 and XTest. LayerShellQt is optional; without
-it the Wayland window falls back to a normal Qt window. Qt is not built from source.
+Widgets, DBus) and, for the default build, X11 and XTest. LayerShellQt is optional for
+normal use; without it the Wayland window falls back to a normal Qt window, but
+`--self-check` requires it on Wayland. Qt is not built from source.
 
 `-DOSK_WITH_X11=OFF` builds the portal backend only (no X11 packages needed), and
 `-DOSK_WITH_LAYERSHELL=OFF` skips LayerShellQt even when it is installed.

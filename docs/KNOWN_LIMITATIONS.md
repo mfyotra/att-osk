@@ -17,7 +17,8 @@ session, Xwayland present, 1920x1080.
   moved with the drag bar.
 - **Persistence:** with `--portal-persist`, a portal restore token returned by KDE is
   stored and accepted on the next launch. `att-osk.conf` is `0600`, its directory `0700`.
-- **Build and checks:** `ctest` passes (2/2) and `tools/check-requirements.sh` passes.
+- **Build and checks:** `ctest` passes (2/2; layout loading/validation and offscreen
+  rendering only) and `tools/check-requirements.sh` passes with the portal grant active.
 
 ## KDE setup used in testing
 
@@ -53,8 +54,8 @@ removed in the same place.
 - **Fn key.** Firmware-level on most hardware.
 - **Characters not on the active layout.** Reported unsupported; no keyboard remapping.
 - **Touch and gestures.** Mouse and trackpad only.
-- **Per-key or per-application consent.** The portal grant lasts until revoked or the
-  session closes; a stored restore token can carry it across launches.
+- **Per-key or per-application consent.** By default the portal grant lasts until att-osk
+  exits; with `--portal-persist`, a stored restore token can carry it across launches.
 
 ## Security notes
 

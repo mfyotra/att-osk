@@ -4,8 +4,9 @@
 
 att-osk is a lightweight, floating on-screen keyboard for Linux desktops, modeled on
 the classic Windows On-Screen Keyboard. It uses rectangular keys, a dark grey surface,
-and a normal desktop title bar. It is not a touchscreen keyboard. It lets you type into
-other applications with a mouse or trackpad when the physical keyboard is unavailable.
+and a title bar (a drag bar under layer-shell). It is not a touchscreen keyboard. It lets
+you type into other applications with a mouse or trackpad when the physical keyboard is
+unavailable.
 
 ## Stack
 
@@ -94,7 +95,3 @@ Design references: `docs/ARCHITECTURE.md`, `docs/TECHNICAL_DECISIONS.md`,
 
 - Build: `cmake -S . -B build && cmake --build build`
 - Tests: `ctest --test-dir build`
-
-## Phases
-
-Each phase has written acceptance criteria and a verification step that was run.

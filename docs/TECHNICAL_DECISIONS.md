@@ -41,15 +41,16 @@ is authorized or X11 is requested.
 ## 4. Wayland injection: RemoteDesktop portal, no libei
 
 **Decision:** Use `org.freedesktop.portal.RemoteDesktop` with
-`NotifyKeyboardKeysym`. Request the keyboard device only (`types=1`) and
-`persist_mode=2`, and store the restore token when the desktop returns one.
+`NotifyKeyboardKeysym`. Request the keyboard device only (`types=1`). The default
+permission is session-only (`persist_mode=1`); `--portal-persist` requests
+`persist_mode=2` and stores the restore token when the desktop returns one.
 
 **Why:** The portal is the mechanism KDE actually exposes to ordinary clients on the
 tested session. It is consent-based and works without root or `/dev/uinput`.
 
-**Cost:** A portal permission is required. There is no per-key consent. The grant lasts
-until revoked or the session closes, and a stored restore token can carry it across
-launches. libei and `zwp_virtual_keyboard_v1` are not implemented.
+**Cost:** A portal permission is required. There is no per-key consent. By default the
+grant lasts until att-osk exits; with `--portal-persist` a stored restore token can
+carry it across launches. libei and `zwp_virtual_keyboard_v1` are not implemented.
 
 ## 5. X11 injection: XTEST, no remapping
 
@@ -64,11 +65,13 @@ the keyboard.
 ## 6. Layout: data-driven JSON
 
 **Decision:** Load key geometry, ids, labels, groups, and actions from
-`data/layouts/classic-tkl.json`. Validate and fail fast on an invalid file.
+`data/layouts/classic-tkl.json`. Modifier and lock roles are inferred from key ids for
+now. Validate and fail fast on an invalid file.
 
 **Why:** Layout changes do not require recompiling; geometry is not hard-coded in the UI.
 
-**Cost:** A malformed layout file stops the program with an error instead of guessing.
+**Cost:** A structurally invalid layout file stops the program with an error instead of
+guessing.
 
 ## 7. Windowing: Qt hints plus layer-shell
 
@@ -78,7 +81,7 @@ In the tested KDE setup, native Wayland targets received input only with a KWin 
 the steps are in `docs/KNOWN_LIMITATIONS.md`.
 
 **Why:** The keyboard is designed not to take focus from the target application.
-Layer-shell gives a stable overlay position without a window manager rule on Wayland.
+Layer-shell gives a stable overlay position.
 
 **Cost:** Layer-shell is compositor-specific. Without LayerShellQt the program falls back
 to a normal window and behavior depends on the compositor.

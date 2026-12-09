@@ -14,8 +14,8 @@
 | Component | Responsibility |
 |---|---|
 | **UI layer** (`src/ui`) | Renders the keyboard and title/drag bar, handles pointer input, paints key/latch/lock state, and shows capability and limitation messages. Applies window hints through Qt APIs. Includes no X11 or Wayland protocol headers; uses the optional LayerShellQt wrapper for the Wayland overlay. |
-| **Keyboard controller** (`src/controller`) | State machine for key press/release, sticky and locked modifiers, Caps/Num Lock, and per-key modifier bracketing. No display-server calls. |
-| **Layout manager** (`src/layout`) | Loads and validates the data-driven layout (`data/layouts/classic-tkl.json`): geometry, key ids, labels, groups, actions. No platform headers. |
+| **Keyboard controller** (`src/controller`) | State machine for key press/release, sticky and locked modifiers, Caps Lock and Scroll Lock, and per-key modifier bracketing. No display-server calls. |
+| **Layout manager** (`src/layout`) | Loads and validates the data-driven layout (`data/layouts/classic-tkl.json`): geometry, key ids, labels, groups, actions. Modifier and lock roles are still inferred from key ids, not from the file. No platform headers. |
 | **Input backend interface** (`src/backend/interface`) | Platform-neutral types (`BackendCapabilities`, `InjectionResult`, `KeyAction`) and the `InputBackend` interface. |
 | **X11 backend** (`src/backend/x11`) | XTEST injection and keysym-to-keycode mapping. The only module that includes X11/XTEST headers. |
 | **Wayland backend** (`src/backend/wayland`) | RemoteDesktop portal session and `NotifyKeyboardKeysym` injection over D-Bus. The only module with portal-specific code. |
@@ -43,18 +43,21 @@ The mode is `auto` by default and is never saved. `OSK_BACKEND` or
 ## Wayland portal flow
 
 1. `CreateSession`
-2. `SelectDevices` with `types=1` (keyboard only) and `persist_mode=2`
+2. `SelectDevices` with `types=1` (keyboard only) and `persist_mode=1` by default;
+   `--portal-persist` requests `persist_mode=2`
 3. `Start`
 4. `NotifyKeyboardKeysym` for each key symbol
 
-The portal returns a restore token when the desktop allows persistence. It is stored in
-the config file and passed on later launches. This implementation does not use libei or
-`zwp_virtual_keyboard_v1`; only the portal method is implemented.
+The portal may return a restore token when the desktop allows persistence. It is stored
+in the config file and offered on later launches. This implementation does not use libei
+or `zwp_virtual_keyboard_v1`; only the portal method is implemented.
 
 ## Window behavior
 
 - Qt hints: `Qt::Tool`, `WindowDoesNotAcceptFocus`, `WindowStaysOnTopHint`,
   `WA_ShowWithoutActivating`, `WA_X11DoNotAcceptFocus`.
+- On X11, the backend also sets `_NET_WM_WINDOW_TYPE_UTILITY` and requests
+  `_NET_WM_STATE_ABOVE` (best-effort, compositor-dependent).
 - On Wayland with LayerShellQt available, the window becomes a layer-shell overlay with
   keyboard interactivity set to none, positioned by margins and moved with a drag bar.
   Without LayerShellQt it falls back to a normal Qt window.
