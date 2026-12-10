@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include <QAbstractButton>
 #include <QApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -60,6 +61,45 @@ void RenderingTest::renderingChecks() {
 
     // Ensure deterministic state: shift off
     win.setShiftActiveForTest(false);
+
+    // Assistive technology: every key has a name and description; modifier and lock keys
+    // expose a checkable button whose checked state follows the controller.
+    QString shiftId;
+    for (const auto& key : model->keys) {
+        if (key.role == osk::layout::KeyRole::Shift) { shiftId = key.id; break; }
+    }
+    QVERIFY(!shiftId.isEmpty());
+    QWidget* shiftWidget = nullptr;
+    int keyCount = 0;
+    for (auto* w : win.findChildren<QWidget*>()) {
+        const QVariant keyId = w->property("oskKeyId");
+        if (!keyId.isValid()) continue;
+        ++keyCount;
+        QVERIFY2(!w->accessibleName().isEmpty(),
+                 qPrintable(QStringLiteral("No accessible name for key '%1'").arg(keyId.toString())));
+        QVERIFY2(!w->accessibleDescription().isEmpty(),
+                 qPrintable(QStringLiteral("No accessible description for key '%1'").arg(keyId.toString())));
+        if (keyId.toString() == shiftId) shiftWidget = w;
+    }
+    QCOMPARE(keyCount, static_cast<int>(model->keys.size()));
+    QVERIFY(shiftWidget);
+    auto* shiftButton = qobject_cast<QAbstractButton*>(shiftWidget);
+    QVERIFY(shiftButton);
+    QVERIFY(shiftButton->isCheckable());
+    QVERIFY(!shiftButton->isChecked());
+    win.setShiftActiveForTest(true);
+    QVERIFY(shiftButton->isChecked());
+    win.setShiftActiveForTest(false);
+    QVERIFY(!shiftButton->isChecked());
+
+    // Activating through the button interface (what a screen reader's press action uses)
+    // types the key: each activation advances the sticky-modifier cycle.
+    shiftButton->click();
+    QVERIFY(shiftButton->isChecked());  // latched
+    shiftButton->click();
+    QVERIFY(shiftButton->isChecked());  // locked
+    shiftButton->click();
+    QVERIFY(!shiftButton->isChecked()); // off
 
     const double minScale = win.minScale();
     const double thresh = win.stackedThresholdScale();

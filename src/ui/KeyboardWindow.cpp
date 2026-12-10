@@ -3,6 +3,7 @@
 #include "backend/interface/BackendEvents.h"
 #include "util/Debug.h"
 
+#include <QAbstractButton>
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
@@ -16,6 +17,7 @@
 #include <QCloseEvent>
 #include <QStyleOption>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QtGlobal>
 #include <QApplication>
@@ -63,14 +65,21 @@ QString friendlyStatusText(osk::backend::BackendStatus status, bool canInject, c
     return withActiveBackend(QStringLiteral("Can’t type right now"), activeBackend);
 }
 
+// Modifier and lock keys are toggle-like for assistive technology: the accessible
+// checked state mirrors latch/lock, while ordinary keys stay plain buttons.
+bool isCheckableKey(const osk::layout::LayoutKey& key) {
+    return key.kind == osk::layout::KeyKind::Modifier
+        || key.kind == osk::layout::KeyKind::Lock;
+}
+
 } // namespace
 
 namespace osk::ui {
 
-class KeyWidget : public QWidget {
+class KeyWidget : public QAbstractButton {
 public:
     KeyWidget(KeyboardWindow* owner, QString keyId, QWidget* parent = nullptr)
-        : QWidget(parent), m_owner(owner), m_keyId(std::move(keyId)) {
+        : QAbstractButton(parent), m_owner(owner), m_keyId(std::move(keyId)) {
         // Request not to take focus; also helps on some platforms/compositors.
         setAttribute(Qt::WA_ShowWithoutActivating, true);
         setFocusPolicy(Qt::NoFocus);
@@ -83,13 +92,19 @@ protected:
     }
 
     void mousePressEvent(QMouseEvent* e) override {
-        if (e->button() == Qt::LeftButton && m_owner) m_owner->handleKeyPress(m_keyId);
+        if (e->button() == Qt::LeftButton) {
+            setDown(true); // QAccessible reports the pressed state from isDown().
+            if (m_owner) m_owner->handleKeyPress(m_keyId);
+        }
         // Accept to avoid default activation behavior where possible.
         e->accept();
     }
 
     void mouseReleaseEvent(QMouseEvent* e) override {
-        if (e->button() == Qt::LeftButton && m_owner) m_owner->handleKeyRelease(m_keyId);
+        if (e->button() == Qt::LeftButton) {
+            if (m_owner) m_owner->handleKeyRelease(m_keyId);
+            setDown(false);
+        }
         e->accept();
     }
 
@@ -657,12 +672,16 @@ void KeyboardWindow::buildUi() {
     m_statusLabel->installEventFilter(this);
     legendLayout->addWidget(m_statusLabel);
 
-    auto* closeBtn = new QLabel(QStringLiteral("✕"), m_legendBar);
-    closeBtn->setStyleSheet(QStringLiteral("color: #d8d8d8; font-size: 12px; padding: 0 4px;"));
-    closeBtn->setToolTip(QStringLiteral("Close"));
+    auto* closeBtn = new QToolButton(m_legendBar);
+    closeBtn->setText(QStringLiteral("✕"));
+    closeBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { color: #d8d8d8; font-size: 12px; padding: 0 4px; border: none; background: transparent; }"));
+    closeBtn->setToolTip(tr("Close"));
+    closeBtn->setAccessibleName(tr("Close"));
+    closeBtn->setAutoRaise(true);
     closeBtn->setCursor(Qt::PointingHandCursor);
-    closeBtn->installEventFilter(this);
     closeBtn->setObjectName(QStringLiteral("oskCloseButton"));
+    connect(closeBtn, &QToolButton::clicked, this, &KeyboardWindow::close);
     legendLayout->addWidget(closeBtn);
 
     // Make the whole top bar draggable (except close). No hardcoded positions/sizes.
@@ -676,6 +695,15 @@ void KeyboardWindow::buildUi() {
     for (const auto& key : m_model.keys) {
         auto* w = new KeyWidget(this, key.id, m_keyArea);
         w->setProperty("oskKeyId", key.id);
+        w->setAccessibleName(accessibleNameForKey(key));
+        w->setAccessibleDescription(accessibleDescriptionForKey(key));
+        w->setCheckable(isCheckableKey(key));
+        // Assistive technology (and keyboard activation) uses QAbstractButton::click().
+        // Mouse clicks are handled by KeyWidget itself and do not emit this.
+        connect(w, &QAbstractButton::clicked, this, [this, id = key.id]() {
+            handleKeyPress(id);
+            handleKeyRelease(id);
+        });
         KeyWidgets kw;
         kw.widget = w;
         kw.key = &key;
@@ -708,14 +736,6 @@ bool KeyboardWindow::eventFilter(QObject* watched, QEvent* event) {
         if (event->type() == QEvent::MouseButtonPress) return true;
         if (event->type() == QEvent::MouseButtonRelease) {
             if (m_backend && m_backend->canRetry()) m_backend->retry();
-            return true;
-        }
-        return QMainWindow::eventFilter(watched, event);
-    }
-
-    if (watched && watched->objectName() == QLatin1String("oskCloseButton")) {
-        if (event && event->type() == QEvent::MouseButtonRelease) {
-            close();
             return true;
         }
         return QMainWindow::eventFilter(watched, event);
@@ -841,6 +861,44 @@ bool KeyboardWindow::isShiftActive() const {
 bool KeyboardWindow::isCapsActive() const {
     return osk::layout::hasLock(m_controller.logicalState().locks,
                                 osk::layout::LockMask::CapsLock);
+}
+
+QString KeyboardWindow::accessibleNameForKey(const osk::layout::LayoutKey& key) const {
+    const QString display = key.displayLabel();
+    if (!display.isEmpty()) return display;
+    if (key.action == QLatin1String("space")) return tr("Space");
+    if (!key.action.isEmpty()) return key.action;
+    return key.id;
+}
+
+QString KeyboardWindow::accessibleDescriptionForKey(const osk::layout::LayoutKey& key) const {
+    switch (key.kind) {
+    case osk::layout::KeyKind::Modifier:
+        return key.stickyEligible ? tr("Sticky modifier key. Activate to latch it for the next key.")
+                                  : tr("Modifier key.");
+    case osk::layout::KeyKind::Lock:
+        return tr("Lock key. Activate to toggle it.");
+    case osk::layout::KeyKind::Char:
+        if (key.hasSecondaryLabel()) {
+            return tr("Character key. Shift produces %1.").arg(key.secondaryLabel);
+        }
+        return tr("Character key.");
+    case osk::layout::KeyKind::Navigation:
+        return tr("Navigation key.");
+    case osk::layout::KeyKind::Action:
+        return tr("Keyboard key.");
+    }
+    return tr("Keyboard key.");
+}
+
+void KeyboardWindow::updateKeyAccessibility(const QString& id) {
+    auto it = m_keyWidgets.find(id);
+    if (it == m_keyWidgets.end() || !it->widget) return;
+    auto* button = qobject_cast<QAbstractButton*>(it->widget);
+    if (!button || !button->isCheckable()) return;
+    using MS = osk::controller::ModifierState;
+    button->setChecked(m_controller.isLockActive(id)
+                       || m_controller.modifierState(id) != MS::Off);
 }
 
 QString KeyboardWindow::mainSymbolForKey(const osk::layout::LayoutKey& key) const {
@@ -1457,6 +1515,7 @@ void KeyboardWindow::onControllerKeyStateChanged(const QString& id) {
 }
 
 void KeyboardWindow::onControllerModifierStateChanged(const QString& id, int /*state*/) {
+    updateKeyAccessibility(id);
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->widget) it->widget->update();
     if (osk::layout::isModifierRole(m_controller.roleOf(id))) {
@@ -1466,6 +1525,7 @@ void KeyboardWindow::onControllerModifierStateChanged(const QString& id, int /*s
 }
 
 void KeyboardWindow::onControllerLockStateChanged(const QString& id, bool /*active*/) {
+    updateKeyAccessibility(id);
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->widget) it->widget->update();
     if (m_controller.roleOf(id) == osk::layout::KeyRole::CapsLock) {
@@ -1555,6 +1615,9 @@ void KeyboardWindow::onBackendStatusChanged(const QString& status) {
 void KeyboardWindow::updateAllKeyLabelsAndVisuals() {
     for (auto it = m_keyWidgets.begin(); it != m_keyWidgets.end(); ++it) {
         if (it->widget) it->widget->update();
+        // The controller can reset state without a signal (for example key re-registration),
+        // so refresh the accessible checked state whenever the UI refreshes all keys.
+        updateKeyAccessibility(it.key());
     }
 }
 

@@ -130,6 +130,12 @@ private:
     bool isShiftActive() const;
     bool isCapsActive() const;
 
+    // Assistive-technology surface: static name/description plus the checked state that
+    // tracks latch/lock. Role and pressed state come from the QAbstractButton base.
+    QString accessibleNameForKey(const osk::layout::LayoutKey& key) const;
+    QString accessibleDescriptionForKey(const osk::layout::LayoutKey& key) const;
+    void updateKeyAccessibility(const QString& id);
+
     // Label helpers per current visual rules
     QString mainSymbolForKey(const osk::layout::LayoutKey& key) const;      // unshifted symbol
     QString shiftedSymbolForKey(const osk::layout::LayoutKey& key) const;   // shifted symbol (or empty)
