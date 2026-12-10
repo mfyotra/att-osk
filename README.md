@@ -229,7 +229,9 @@ for the portal session and config file.
 
 ## Tested
 
-- CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland session.
+- CachyOS Linux (Arch-based), KDE Plasma 6.8.4, KWin 6.8.4, Wayland session. This is the
+  only environment used for the recorded manual checks; see
+  [docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md).
 - `./tools/check-requirements.sh` passes there.
 - Dragging on the layer-shell overlay was verified on that session: the protocol trace
   shows `zwlr_layer_surface_v1` requests and screenshots confirm the window moves.

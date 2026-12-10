@@ -1,23 +1,36 @@
 # Manual desktop checklist
 
-These checks need a real desktop session; the automated suites cannot cover the compositor,
-the real portal, or input into other applications. Run once per release, on the sessions
-you support. Record pass/fail and the session type.
+Real-session checks that the automated suites cannot cover. Run once per release on the
+sessions you support. Record pass, fail, or not tested. Anything not run stays untested.
+
+## Status
+
+Environment used for the recorded run:
+
+- CachyOS Linux (Arch-based), KDE Plasma 6.8.4, KWin 6.8.4, Wayland session.
+
+| Area | Status |
+|---|---|
+| Wayland, KDE Plasma 6.8.4 (this machine) | tested |
+| X11 desktop session | not tested |
+| Other compositors (GNOME, Sway) | not tested |
+| Screen reader (Orca) | not tested |
+| High contrast themes | not tested |
+| Other screen sizes, scaling, extra monitors | not tested |
 
 ## Wayland (KDE with the documented KWin rule)
 
-- [ ] Launch from a terminal. The portal prompt appears once; approve it.
-- [ ] Type into a text editor through att-osk: letters, Space, Return, Backspace.
-- [ ] **Drag the top bar: the window moves live, with the pointer.**
-- [ ] **After dragging, type a key: the window must not move or jump.**
+- [x] Launch from a terminal. The portal prompt appears once; approve it.
+- [x] Type into a text editor through att-osk: letters, Space, Return, Backspace.
+- [x] Drag the top bar: the window moves live, with the pointer.
+- [x] After dragging, type a key: the window does not move or jump.
 - [ ] Shift: click once (sticky/latched), type a letter, it is uppercase.
 - [ ] Caps Lock: click to toggle; letters change case; the key shows the locked state.
 - [ ] Ctrl then C with text selected copies; Ctrl then V pastes.
 - [ ] Arrow keys and Tab move focus in the target app.
 - [ ] Deny the portal prompt once; the status says permission is needed. Click the status
       line to retry and approve; typing works.
-- [ ] Close and relaunch: record whether the desktop prompts again (session-only grant
-      versus a persisted one).
+- [ ] Close and relaunch: record whether the desktop prompts again.
 - [ ] Revoke the grant in desktop settings while running; att-osk reports it and stops
       typing.
 
@@ -32,7 +45,7 @@ you support. Record pass/fail and the session type.
 
 - [ ] With Orca running, every key is announced with a name; modifier keys report
       pressed/checked state.
-- [ ] High-contrast theme: keys and labels remain readable.
+- [ ] High contrast theme: keys and labels remain readable.
 - [ ] 200% scaling and a second monitor: the window stays reachable after unplugging the
       monitor it was on.
 

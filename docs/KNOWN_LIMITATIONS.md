@@ -3,8 +3,9 @@
 What has been tested, what has not, and what is not supported. Only the environment
 below is verified. Anything not listed as tested is not verified.
 
-**Tested environment:** CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland
-session, Xwayland present, 1920x1080.
+**Tested environment:** CachyOS Linux (Arch-based), KDE Plasma 6.8.4, KWin 6.8.4,
+Wayland session, 1920x1080. This is the only environment used for the recorded checks;
+see [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md).
 
 ## Works in the tested environment
 
@@ -54,11 +55,11 @@ removed in the same place.
 - IME and text-input composition.
 - Layer-shell behavior without LayerShellQt.
 - Screen readers and other assistive technology. Keys expose an accessible name,
-  description, button role and latch/lock state, but this has not been verified with Orca
-  or any other screen reader.
+  description, button role and latch/lock state, but this has been accepted as untested:
+  it has not been verified with Orca or any other screen reader.
 - High-contrast desktop themes. Keys and the legend are drawn from the current palette
-  and text contrast is chosen automatically, but only the default offscreen palette and
-  the tested KDE session were exercised.
+  and text contrast is chosen automatically, but this has been accepted as untested: only
+  the default offscreen palette was exercised.
 
 ## Not supported
 
