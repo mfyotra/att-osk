@@ -17,10 +17,13 @@ session, Xwayland present, 1920x1080.
   moved with the drag bar.
 - **Persistence:** with `--portal-persist`, a portal restore token returned by KDE is
   stored and accepted on the next launch. `att-osk.conf` is `0600`, its directory `0700`.
-- **Build and checks:** `ctest` passes (7/7: layout loading/validation, offscreen
-  rendering, press/release routing, controller state, settings persistence/permissions,
-  saved-geometry clamping, backend mode selection, and a non-injecting self-check with a
-  fake backend) and `tools/check-requirements.sh` passes with the portal grant active.
+- **Build and checks:** `ctest` passes (8/8: layout loading/validation and random valid
+  layouts, offscreen rendering, press/release routing, controller state, settings
+  persistence/permissions, saved-geometry clamping, backend mode selection, and a
+  non-injecting self-check with a fake backend). Opt-in harnesses cover the portal state
+  machine against a mock service, the real X11 backend under Xvfb, and an installed copy
+  run from an unrelated directory. `tools/check-requirements.sh` passes with the portal
+  grant active.
 
 ## KDE setup used in testing
 

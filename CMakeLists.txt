@@ -12,6 +12,7 @@ set(CMAKE_AUTORCC OFF)
 option(OSK_WITH_X11 "Build the X11/XTEST input backend" ON)
 option(OSK_WITH_LAYERSHELL "Use LayerShellQt for the Wayland overlay when available" ON)
 option(OSK_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(OSK_BUILD_FUZZERS "Build the libFuzzer layout harness (needs clang)" OFF)
 
 # Minimum warning baseline for GCC/Clang. Keep the tree warning-free; packagers can add more.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -137,6 +138,16 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
   add_subdirectory(tests)
+endif()
+
+if(OSK_BUILD_FUZZERS)
+  add_executable(fuzz_layout tests/fuzz_layout.cpp)
+  target_include_directories(fuzz_layout PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(fuzz_layout PRIVATE osk_layout)
+  target_compile_options(fuzz_layout PRIVATE
+      -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer -g)
+  target_link_options(fuzz_layout PRIVATE
+      -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer)
 endif()
 
 install(TARGETS att-osk RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

@@ -160,6 +160,12 @@ Xvfb display (XTEST key injection and Caps Lock mirroring). It needs `xorg-serve
 `xorg-xauth`, never uses your current `DISPLAY`, and removes the server and temporary files
 afterwards.
 
+`tools/portal-check.sh` runs the portal state-machine tests against a mock
+`org.freedesktop.portal.RemoteDesktop` service inside `dbus-run-session`. No real portal,
+permission prompt, or user input is involved. `tools/install-check.sh` installs to a
+temporary prefix and runs the installed binary from an unrelated directory. Layout fuzzing
+uses `-DOSK_BUILD_FUZZERS=ON` with clang (`fuzz_layout -max_total_time=60`).
+
 ## Limitations and threat model (plain)
 
 - att-osk is not a sandbox or a security boundary. It runs with your user privileges.

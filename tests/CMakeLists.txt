@@ -63,6 +63,31 @@ target_include_directories(test_modepolicy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.
 target_link_libraries(test_modepolicy PRIVATE Qt6::Core Qt6::Test osk_backend_interface)
 add_test(NAME modepolicy COMMAND test_modepolicy)
 
+add_executable(test_random_layouts
+    test_random_layouts.cpp
+)
+target_include_directories(test_random_layouts PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_random_layouts PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test
+    osk_ui osk_layout osk_controller osk_settings
+)
+add_test(NAME randomlayouts COMMAND test_random_layouts)
+set_tests_properties(randomlayouts PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# Integration test: opt-in through tools/portal-check.sh because it needs a private
+# session bus (dbus-run-session).
+add_executable(test_portal
+    test_portal.cpp
+)
+target_include_directories(test_portal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_definitions(test_portal PRIVATE
+    OSK_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/.."
+)
+target_link_libraries(test_portal PRIVATE
+    Qt6::Core Qt6::Test Qt6::DBus
+    osk_backend_portal osk_settings
+)
+
 if(OSK_WITH_X11)
 add_executable(test_x11
     test_x11.cpp
