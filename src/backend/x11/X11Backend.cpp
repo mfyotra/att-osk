@@ -1,4 +1,5 @@
 #include "backend/x11/X11Backend.h"
+#include "layout/KeyResolver.h"
 #include "layout/KeySymbols.h"
 #include "util/Debug.h"
 
@@ -21,10 +22,6 @@ namespace {
 
 unsigned long keysymForAction(const QString& action) {
     return static_cast<unsigned long>(osk::layout::keysymForAction(action));
-}
-
-bool isLetterLabel(const QString& label) {
-    return label.size() == 1 && label.at(0).isLetter() && label.at(0).unicode() >= 'A' && label.at(0).unicode() <= 'Z';
 }
 
 const char* pressReleaseStr(bool press) { return press ? "press" : "release"; }
@@ -309,65 +306,24 @@ X11Backend::Mapping X11Backend::resolveKey(const KeyAction& key) const {
 
     // Characters (letters, digits, punctuation, space char)
     if (key.kind == QStringLiteral("char")) {
-        // Determine which symbol to produce given current shift/caps state.
-        QString base = key.symbol.isEmpty() ? key.label : key.symbol;
-        if (base.isEmpty() && key.action == QStringLiteral("space")) base = QStringLiteral(" ");
-
-        QString toType = base;
-
-        const bool letter = isLetterLabel(key.label) || (key.label.size() == 1 && key.label.at(0).isLetter());
-        const bool hasSecondary = !key.secondaryLabel.isEmpty();
-
-        if (letter && !hasSecondary) {
-            // Letter key: Caps affects letters only; Shift XOR Caps determines case (Shift+Caps -> lowercase)
-            const bool upper = (shiftActive() != capsLockActive());
-            QChar c = key.label.at(0);
-            c = upper ? c.toUpper() : c.toLower();
-            toType = QString(c);
-        } else if (hasSecondary) {
-            // Two-symbol key (digits/punct). Shift selects secondary; Caps does NOT affect letters-only rule here.
-            toType = shiftActive() ? key.secondaryLabel : base;
-            if (toType.isEmpty()) toType = base;
-        } else {
-            // Other char (e.g. space)
-            toType = base;
-        }
-
-        if (toType.isEmpty()) {
-            m.unsupported = true;
-            m.reason = QStringLiteral("No symbol to type for key '%1'").arg(key.keyId);
+        const osk::layout::CharKeyInput info{key.keyId, key.label, key.symbol, key.secondaryLabel, key.action};
+        const auto resolved = osk::layout::resolveCharKeysym(info, shiftActive(), capsLockActive());
+        if (!resolved.valid) {
+            m.unsupported = resolved.unsupported;
+            m.reason = resolved.reason;
             return m;
         }
 
-        // Resolve character to keysym
-        unsigned long ks = NoSymbol;
-        if (toType == QStringLiteral(" ")) {
-            ks = XK_space;
-        } else if (toType.size() == 1) {
-            const uint ucs = toType.at(0).unicode();
-            if (ucs >= 0x20 && ucs <= 0x7e) {
-                ks = static_cast<unsigned long>(ucs);
-            } else if (ucs >= 0xa0 && ucs <= 0xff) {
-                ks = static_cast<unsigned long>(ucs);
-            } else {
-                ks = static_cast<unsigned long>(0x01000000u | ucs);
-            }
-        } else {
+        const unsigned int kc = keysymToKeycode(resolved.keysym);
+        if (kc == 0 || !hasCurrentKeysym(kc, resolved.keysym)) {
             m.unsupported = true;
-            m.reason = QStringLiteral("Multi-character symbol not supported for key '%1'").arg(key.keyId);
-            return m;
-        }
-
-        const unsigned int kc = keysymToKeycode(ks);
-        if (kc == 0 || !hasCurrentKeysym(kc, ks)) {
-            m.unsupported = true;
-            m.reason = QStringLiteral("Character '%1' is not on the active layout (no remapping).").arg(toType);
+            m.reason = QStringLiteral("Character '%1' is not on the active layout (no remapping).").arg(resolved.text);
             return m;
         }
 
         m.valid = true;
         m.keycode = kc;
-        m.keysym = ks;
+        m.keysym = resolved.keysym;
         return m;
     }
 

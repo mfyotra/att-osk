@@ -1,5 +1,6 @@
 #include "backend/wayland/PortalBackend.h"
 
+#include "layout/KeyResolver.h"
 #include "layout/KeySymbols.h"
 #include "settings/SettingsManager.h"
 #include "util/Debug.h"
@@ -31,7 +32,6 @@ constexpr uint32_t kKeyboardDevice = 1u;
 
 // X11 keysyms used for internal state comparisons. The action-name table lives in
 // layout/KeySymbols.cpp; these numeric values keep X11 headers out of this module.
-constexpr int XK_space       = 0x0020; // XK_space
 constexpr int XK_Shift_L     = 0xffe1; // XK_Shift_L
 constexpr int XK_Shift_R     = 0xffe2; // XK_Shift_R
 constexpr int XK_Control_L   = 0xffe3; // XK_Control_L
@@ -41,10 +41,6 @@ constexpr int XK_Alt_R       = 0xffea; // XK_Alt_R
 constexpr int XK_Super_L     = 0xffeb; // XK_Super_L
 constexpr int XK_Super_R     = 0xffec; // XK_Super_R
 constexpr int XK_Caps_Lock   = 0xffe5; // XK_Caps_Lock
-
-bool isLetterLabel(const QString& label) {
-    return label.size() == 1 && label.at(0).isLetter() && label.at(0).unicode() >= 'A' && label.at(0).unicode() <= 'Z';
-}
 
 bool isSecretField(const QString& key) {
     const QString k = key.toLower();
@@ -520,43 +516,15 @@ PortalBackend::Mapping PortalBackend::resolveKey(const KeyAction& key) const {
     }
 
     if (key.kind == QStringLiteral("char")) {
-        QString base = key.symbol.isEmpty() ? key.label : key.symbol;
-        if (base.isEmpty() && key.action == QStringLiteral("space")) base = QStringLiteral(" ");
-        QString toType = base;
-        const bool letter = isLetterLabel(key.label) || (key.label.size() == 1 && key.label.at(0).isLetter());
-        const bool hasSecondary = !key.secondaryLabel.isEmpty();
-        if (letter && !hasSecondary) {
-            // Caps affects letters only; Shift+Caps -> lowercase.
-            const bool upper = (shiftActive() != capsLockActive());
-            QChar c = base.at(0).isLetter() ? base.at(0) : key.label.at(0);
-            c = upper ? c.toUpper() : c.toLower();
-            toType = QString(c);
-        } else if (hasSecondary) {
-            toType = shiftActive() ? key.secondaryLabel : base;
-            if (toType.isEmpty()) toType = base;
-        } else {
-            toType = base;
-        }
-        if (toType.isEmpty()) {
-            m.unsupported = true;
-            m.reason = QStringLiteral("No symbol to type for key '%1'").arg(key.keyId);
-            return m;
-        }
-        int ks = 0;
-        if (toType == QStringLiteral(" ")) {
-            ks = XK_space;
-        } else if (toType.size() == 1) {
-            const uint ucs = toType.at(0).unicode();
-            if (ucs >= 0x20 && ucs <= 0x7e) ks = static_cast<int>(ucs);
-            else if (ucs >= 0xa0 && ucs <= 0xff) ks = static_cast<int>(ucs);
-            else ks = static_cast<int>(0x01000000u | ucs);
-        } else {
-            m.unsupported = true;
-            m.reason = QStringLiteral("Multi-character symbol not supported for key '%1'").arg(key.keyId);
+        const osk::layout::CharKeyInput info{key.keyId, key.label, key.symbol, key.secondaryLabel, key.action};
+        const auto resolved = osk::layout::resolveCharKeysym(info, shiftActive(), capsLockActive());
+        if (!resolved.valid) {
+            m.unsupported = resolved.unsupported;
+            m.reason = resolved.reason;
             return m;
         }
         m.valid = true;
-        m.keysym = ks;
+        m.keysym = static_cast<int>(resolved.keysym);
         return m;
     }
 

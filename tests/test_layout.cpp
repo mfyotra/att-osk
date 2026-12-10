@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include "layout/KeyResolver.h"
 #include "layout/KeySymbols.h"
 #include "layout/LayoutModel.h"
 
@@ -21,6 +22,7 @@ private slots:
     void failsOnMissing();
     void rejectsUnsafeLayouts();
     void sharedActionTable();
+    void charResolution();
 };
 
 static QString layoutPath() {
@@ -378,6 +380,68 @@ void LayoutTest::sharedActionTable() {
     }
     QCOMPARE(osk::layout::keysymForAction(QStringLiteral("Nope")), 0);
     QVERIFY(!osk::layout::isKnownAction(QStringLiteral("Nope")));
+}
+
+void LayoutTest::charResolution() {
+    using osk::layout::CharKeyInput;
+    using osk::layout::resolveCharKeysym;
+
+    const auto check = [](const CharKeyInput& key, bool shift, bool caps,
+                          unsigned int keysym, const QString& text) {
+        const auto r = resolveCharKeysym(key, shift, caps);
+        QVERIFY2(r.valid, qPrintable(r.reason));
+        QCOMPARE(r.keysym, keysym);
+        QCOMPARE(r.text, text);
+        QVERIFY(!r.unsupported);
+    };
+
+    const CharKeyInput letterA{QStringLiteral("a"), QStringLiteral("A"), QStringLiteral("a"), {}, {}};
+    check(letterA, false, false, 0x61u, QStringLiteral("a"));
+    check(letterA, true, false, 0x41u, QStringLiteral("A"));
+    check(letterA, false, true, 0x41u, QStringLiteral("A"));
+    check(letterA, true, true, 0x61u, QStringLiteral("a")); // Shift+Caps -> lowercase
+
+    // The declared symbol wins when it is a letter, even if it differs from the label.
+    const CharKeyInput differing{QStringLiteral("a"), QStringLiteral("A"), QStringLiteral("b"), {}, {}};
+    check(differing, false, false, 0x62u, QStringLiteral("b"));
+    check(differing, true, false, 0x42u, QStringLiteral("B"));
+    check(differing, false, true, 0x42u, QStringLiteral("B"));
+    check(differing, true, true, 0x62u, QStringLiteral("b"));
+
+    // Non-ASCII letters stay in the Latin-1 keysym range.
+    const CharKeyInput letterEAcute{QStringLiteral("eacute"), QStringLiteral("\u00c9"), QStringLiteral("\u00e9"), {}, {}};
+    check(letterEAcute, false, false, 0xe9u, QStringLiteral("\u00e9"));
+    check(letterEAcute, true, false, 0xc9u, QStringLiteral("\u00c9"));
+
+    // Two-symbol keys: Shift selects the secondary label, Caps does not matter.
+    const CharKeyInput digit1{QStringLiteral("1"), QStringLiteral("1"), QStringLiteral("1"),
+                              QStringLiteral("!"), {}};
+    check(digit1, false, false, 0x31u, QStringLiteral("1"));
+    check(digit1, true, false, 0x21u, QStringLiteral("!"));
+    check(digit1, false, true, 0x31u, QStringLiteral("1"));
+    check(digit1, true, true, 0x21u, QStringLiteral("!"));
+
+    // Empty symbol falls back to the label; the action "space" supplies a space symbol.
+    const CharKeyInput digit1NoSymbol{QStringLiteral("1"), QStringLiteral("1"), {},
+                                      QStringLiteral("!"), {}};
+    check(digit1NoSymbol, false, false, 0x31u, QStringLiteral("1"));
+    const CharKeyInput space{QStringLiteral("space"), {}, {}, {}, QStringLiteral("space")};
+    check(space, false, false, 0x20u, QStringLiteral(" "));
+
+    // Symbols above Latin-1 use the X11 Unicode keysym range.
+    const CharKeyInput euro{QStringLiteral("euro"), QStringLiteral("\u20ac"), QStringLiteral("\u20ac"), {}, {}};
+    check(euro, false, false, 0x01000000u | 0x20acu, QStringLiteral("\u20ac"));
+
+    const auto empty = resolveCharKeysym(CharKeyInput{QStringLiteral("empty"), {}, {}, {}, {}}, false, false);
+    QVERIFY(!empty.valid);
+    QVERIFY(empty.unsupported);
+    QVERIFY(empty.reason.contains(QStringLiteral("empty")));
+
+    const auto multi = resolveCharKeysym(
+        CharKeyInput{QStringLiteral("multi"), {}, QStringLiteral("ab"), {}, {}}, false, false);
+    QVERIFY(!multi.valid);
+    QVERIFY(multi.unsupported);
+    QVERIFY(multi.reason.contains(QStringLiteral("multi")));
 }
 
 QTEST_MAIN(LayoutTest)
