@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QMoveEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QResizeEvent>
 #include <QShowEvent>
 #include <QCloseEvent>
@@ -76,6 +77,116 @@ bool isCheckableKey(const osk::layout::LayoutKey& key) {
     return key.kind == osk::layout::KeyKind::Modifier
         || key.kind == osk::layout::KeyKind::Lock;
 }
+
+// Palette-derived colours for keys and the legend swatches. Semantic states use
+// QPalette::Highlight so a high-contrast theme (or any theme) carries through. Text is
+// chosen by contrast ratio so it stays readable on any background.
+enum class KeyVisualState {
+    Normal,
+    Latched,
+    Locked,
+    LockOn,
+    Pressed
+};
+
+struct KeyColors {
+    QColor background;
+    QColor border;
+    QColor text;
+};
+
+QColor blendColor(const QColor& from, const QColor& to, qreal amount) {
+    return QColor::fromRgbF(from.redF() * (1.0 - amount) + to.redF() * amount,
+                            from.greenF() * (1.0 - amount) + to.greenF() * amount,
+                            from.blueF() * (1.0 - amount) + to.blueF() * amount);
+}
+
+qreal channelLuminance(qreal channel) {
+    return channel <= 0.04045 ? channel / 12.92
+                              : std::pow((channel + 0.055) / 1.055, 2.4);
+}
+
+qreal relativeLuminance(const QColor& color) {
+    return 0.2126 * channelLuminance(color.redF())
+         + 0.7152 * channelLuminance(color.greenF())
+         + 0.0722 * channelLuminance(color.blueF());
+}
+
+qreal contrastRatio(const QColor& a, const QColor& b) {
+    const qreal la = relativeLuminance(a);
+    const qreal lb = relativeLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+QColor readableTextColor(const QColor& background, const QColor& preferred, const QColor& alternate) {
+    QColor best = preferred;
+    qreal bestRatio = contrastRatio(background, preferred);
+    const auto consider = [&](const QColor& candidate) {
+        const qreal ratio = contrastRatio(background, candidate);
+        if (ratio > bestRatio) {
+            best = candidate;
+            bestRatio = ratio;
+        }
+    };
+    consider(alternate);
+    consider(Qt::black);
+    consider(Qt::white);
+    return best;
+}
+
+KeyColors colorsForKeyState(const QPalette& palette, KeyVisualState state) {
+    KeyColors colors;
+    colors.background = palette.color(QPalette::Button);
+    colors.border = palette.color(QPalette::Mid);
+    colors.text = palette.color(QPalette::ButtonText);
+    const QColor highlight = palette.color(QPalette::Highlight);
+
+    switch (state) {
+    case KeyVisualState::Normal:
+        break;
+    case KeyVisualState::Latched:
+        colors.background = blendColor(colors.background, highlight, 0.35);
+        colors.border = highlight;
+        break;
+    case KeyVisualState::Locked:
+        colors.background = blendColor(colors.background, highlight, 0.55);
+        colors.border = highlight;
+        break;
+    case KeyVisualState::LockOn:
+        colors.background = highlight;
+        colors.border = highlight.darker(120);
+        break;
+    case KeyVisualState::Pressed:
+        colors.background = palette.color(QPalette::Dark);
+        colors.border = palette.color(QPalette::Shadow);
+        break;
+    }
+    colors.text = readableTextColor(colors.background, colors.text,
+                                    palette.color(QPalette::HighlightedText));
+    return colors;
+}
+
+// Legend swatch that repaints from the current palette instead of a fixed stylesheet.
+class LegendSwatch : public QWidget {
+public:
+    explicit LegendSwatch(KeyVisualState state, QWidget* parent = nullptr)
+        : QWidget(parent), m_state(state) {
+        setFixedSize(14, 14);
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        const KeyColors colors = colorsForKeyState(palette(), m_state);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.setPen(colors.border);
+        painter.setBrush(colors.background);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 2.0, 2.0);
+    }
+
+private:
+    KeyVisualState m_state;
+};
 
 } // namespace
 
@@ -631,16 +742,19 @@ void KeyboardWindow::buildUi() {
     setMinimumSize(m_minClientW, m_minClientH);
 
     m_central = new QWidget(this);
-    m_central->setStyleSheet(QStringLiteral("background-color: #2b2b2b;"));
+    m_central->setAutoFillBackground(true);
+    m_central->setBackgroundRole(QPalette::Window);
     m_central->installEventFilter(this);
     setCentralWidget(m_central);
 
     m_keyArea = new QWidget(m_central);
-    m_keyArea->setStyleSheet(QStringLiteral("background-color: #2b2b2b;"));
+    m_keyArea->setAutoFillBackground(true);
+    m_keyArea->setBackgroundRole(QPalette::Window);
     m_keyArea->installEventFilter(this);
 
     m_legendBar = new QWidget(m_central);
-    m_legendBar->setStyleSheet(QStringLiteral("background-color: #242424; color: #d8d8d8;"));
+    m_legendBar->setAutoFillBackground(true);
+    m_legendBar->setBackgroundRole(QPalette::Window);
     m_legendBar->setCursor(Qt::SizeAllCursor);
     m_legendBar->installEventFilter(this);
     auto* legendLayout = new QHBoxLayout(m_legendBar);
@@ -648,39 +762,43 @@ void KeyboardWindow::buildUi() {
     legendLayout->setSpacing(8);
 
     auto* dragHint = new QLabel(tr("⋮⋮ drag here"), m_legendBar);
-    dragHint->setStyleSheet(QStringLiteral("color: #b8b8b8; font-size: 10px; padding-right: 6px;"));
+    dragHint->setForegroundRole(QPalette::PlaceholderText);
+    QFont hintFont = dragHint->font();
+    hintFont.setPixelSize(10);
+    dragHint->setFont(hintFont);
     dragHint->setToolTip(tr("Drag this bar to move the keyboard"));
     dragHint->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     legendLayout->addWidget(dragHint);
 
-    auto addLegendItem = [&](const QString& color, const QString& border, const QString& text) {
-        auto* swatch = new QLabel(m_legendBar);
-        swatch->setFixedSize(14, 14);
-        swatch->setStyleSheet(QStringLiteral(
-            "background-color: %1; border: 1px solid %2; border-radius: 2px;"
-        ).arg(color, border));
+    auto addLegendItem = [&](KeyVisualState state, const QString& text) {
+        legendLayout->addWidget(new LegendSwatch(state, m_legendBar));
         auto* label = new QLabel(text, m_legendBar);
-        label->setStyleSheet(QStringLiteral("color: #d8d8d8; font-size: 10px;"));
-        legendLayout->addWidget(swatch);
+        QFont labelFont = label->font();
+        labelFont.setPixelSize(10);
+        label->setFont(labelFont);
         legendLayout->addWidget(label);
     };
 
-    addLegendItem(QStringLiteral("#4a4a2a"), QStringLiteral("#9a9a5a"), tr("Sticky (latched)"));
-    addLegendItem(QStringLiteral("#2f4f5d"), QStringLiteral("#6fa0b8"), tr("Locked (modifier)"));
-    addLegendItem(QStringLiteral("#2f5d2f"), QStringLiteral("#6fa86f"), tr("Lock key on"));
-    addLegendItem(QStringLiteral("#5a5a5a"), QStringLiteral("#aaaaaa"), tr("Pressed"));
+    addLegendItem(KeyVisualState::Latched, tr("Sticky (latched)"));
+    addLegendItem(KeyVisualState::Locked, tr("Locked (modifier)"));
+    addLegendItem(KeyVisualState::LockOn, tr("Lock key on"));
+    addLegendItem(KeyVisualState::Pressed, tr("Pressed"));
     legendLayout->addStretch(1);
 
     m_statusLabel = new QLabel(m_legendBar);
-    m_statusLabel->setStyleSheet(QStringLiteral("color: #b0b0b0; font-size: 10px;"));
+    m_statusLabel->setForegroundRole(QPalette::PlaceholderText);
+    QFont statusFont = m_statusLabel->font();
+    statusFont.setPixelSize(10);
+    m_statusLabel->setFont(statusFont);
     m_statusLabel->setTextInteractionFlags(Qt::NoTextInteraction);
     m_statusLabel->installEventFilter(this);
     legendLayout->addWidget(m_statusLabel);
 
     auto* closeBtn = new QToolButton(m_legendBar);
     closeBtn->setText(QStringLiteral("✕"));
-    closeBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { color: #d8d8d8; font-size: 12px; padding: 0 4px; border: none; background: transparent; }"));
+    QFont closeFont = closeBtn->font();
+    closeFont.setPixelSize(12);
+    closeBtn->setFont(closeFont);
     closeBtn->setToolTip(tr("Close"));
     closeBtn->setAccessibleName(tr("Close"));
     closeBtn->setAutoRaise(true);
@@ -1636,31 +1754,23 @@ void KeyboardWindow::paintKey(const QString& id, QWidget* widget) {
     const bool lockActive = m_controller.isLockActive(id);
     const auto modState = m_controller.modifierState(id);
 
-    QString bg = QStringLiteral("#3a3a3a");
-    QString border = QStringLiteral("#555555");
-
-    if (lockActive) {
-        bg = QStringLiteral("#2f5d2f");
-        border = QStringLiteral("#6fa86f");
-    }
+    KeyVisualState state = KeyVisualState::Normal;
+    if (lockActive) state = KeyVisualState::LockOn;
     if (modState == osk::controller::ModifierState::Latched) {
-        bg = QStringLiteral("#4a4a2a");
-        border = QStringLiteral("#9a9a5a");
+        state = KeyVisualState::Latched;
     } else if (modState == osk::controller::ModifierState::Locked) {
-        bg = QStringLiteral("#2f4f5d");
-        border = QStringLiteral("#6fa0b8");
+        state = KeyVisualState::Locked;
     }
-    if (pressed) {
-        bg = QStringLiteral("#5a5a5a");
-        border = QStringLiteral("#aaaaaa");
-    }
+    if (pressed) state = KeyVisualState::Pressed;
+
+    const KeyColors colors = colorsForKeyState(palette(), state);
 
     QPainter p(widget);
     p.setRenderHint(QPainter::Antialiasing, false);
 
     const QRectF r = QRectF(widget->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.setPen(QColor(border));
-    p.setBrush(QColor(bg));
+    p.setPen(colors.border);
+    p.setBrush(colors.background);
     p.drawRoundedRect(r, 3.0, 3.0);
 
     // Text
@@ -1674,15 +1784,14 @@ void KeyboardWindow::paintKey(const QString& id, QWidget* widget) {
 
     if (m_compactMode) {
         const QString text = compactLabelForKey(key);
-        // Emphasize shifted symbol on keys that have a shifted symbol while Shift active
-        QColor color = QColor(QStringLiteral("#f0f0f0"));
+        // Emphasize shifted symbols on keys that have one while Shift is active. The
+        // palette-derived text colour carries the contrast; weight carries emphasis.
         QFont f = font;
         if (shift && !shiftedSymbolForKey(key).isEmpty()) {
-            color = QColor(QStringLiteral("#f5f5f5"));
             f.setWeight(QFont::DemiBold);
             p.setFont(f);
         }
-        p.setPen(color);
+        p.setPen(colors.text);
         p.drawText(inner, Qt::AlignCenter, text);
         return;
     }
@@ -1695,14 +1804,15 @@ void KeyboardWindow::paintKey(const QString& id, QWidget* widget) {
         QColor topColor, bottomColor;
         QFont topFont = font;
         QFont bottomFont = font;
+        const QColor muted = blendColor(colors.text, colors.background, 0.4);
         if (shift) {
-            topColor = QColor(QStringLiteral("#f5f5f5"));
-            bottomColor = QColor(QStringLiteral("#8a8a8a"));
+            topColor = colors.text;
+            bottomColor = muted;
             topFont.setWeight(QFont::DemiBold);
             bottomFont.setWeight(QFont::Normal);
         } else {
-            topColor = QColor(QStringLiteral("#b8b8b8"));
-            bottomColor = QColor(QStringLiteral("#f0f0f0"));
+            topColor = muted;
+            bottomColor = colors.text;
             topFont.setWeight(QFont::Normal);
             bottomFont.setWeight(QFont::Medium);
         }
@@ -1727,7 +1837,7 @@ void KeyboardWindow::paintKey(const QString& id, QWidget* widget) {
     // Single-label key (including letters)
     const QStringList lines = labelsForKey(key);
     const QString text = lines.isEmpty() ? key.displayLabel() : lines.first();
-    p.setPen(QColor(QStringLiteral("#f0f0f0")));
+    p.setPen(colors.text);
     p.drawText(inner, Qt::AlignCenter, text);
 }
 

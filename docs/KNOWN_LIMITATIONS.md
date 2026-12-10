@@ -48,6 +48,12 @@ removed in the same place.
 - Alt+Tab, Alt+F4, Print Screen, Scroll Lock, Pause, and Menu.
 - IME and text-input composition.
 - Layer-shell behavior without LayerShellQt.
+- Screen readers and other assistive technology. Keys expose an accessible name,
+  description, button role and latch/lock state, but this has not been verified with Orca
+  or any other screen reader.
+- High-contrast desktop themes. Keys and the legend are drawn from the current palette
+  and text contrast is chosen automatically, but only the default offscreen palette and
+  the tested KDE session were exercised.
 
 ## Not supported
 
