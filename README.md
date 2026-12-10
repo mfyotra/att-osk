@@ -166,6 +166,10 @@ permission prompt, or user input is involved. `tools/install-check.sh` installs 
 temporary prefix and runs the installed binary from an unrelated directory. Layout fuzzing
 uses `-DOSK_BUILD_FUZZERS=ON` with clang (`fuzz_layout -max_total_time=60`).
 
+Real-session checks that no harness can cover (live drag, the real portal prompt, Orca,
+high contrast, extra monitors) are listed in
+[docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md).
+
 ## Limitations and threat model (plain)
 
 - att-osk is not a sandbox or a security boundary. It runs with your user privileges.

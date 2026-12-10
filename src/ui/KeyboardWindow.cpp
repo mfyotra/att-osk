@@ -618,17 +618,17 @@ bool KeyboardWindow::applyOverlayTopLeft(const QPoint& target, const char* sourc
 
 void KeyboardWindow::overlayPresent() {
     // Layer-shell geometry (margins) only takes effect when the Wayland surface is committed.
-    // Qt commits on repaint, so force a repaint after each margin change. Without this the new
-    // position stays pending until some unrelated repaint happens (e.g. a key press), which
-    // looks like "the keyboard does not move while dragging, then jumps".
+    // Qt commits on repaint, so force a repaint after each margin change. repaint() is
+    // synchronous: update() only queued the paint, so the new margins stayed pending until
+    // some unrelated repaint (for example a key press) and the window jumped then.
     ++m_overlayPresents;
     if (auto* wh = windowHandle()) {
         wh->requestUpdate();
     }
     if (m_central) {
-        m_central->update();
+        m_central->repaint();
     }
-    update();
+    repaint();
 }
 
 void KeyboardWindow::beginDrag(const QPoint& globalPos, const QPoint& windowLocal) {
@@ -1418,6 +1418,18 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
             QCoreApplication::sendEvent(target, &release2);
             QCoreApplication::processEvents();
             if (!clamped) return fail(QStringLiteral("drag-clamp-failed"));
+
+            // The final position must be committed, not left pending until the next paint.
+            // Previously the move landed on the next key press, which moved the window while
+            // typing. This check runs on the real session in --self-check.
+            std::fprintf(stderr, "[att-osk] selfcheck drag committed=%d requested=%d,%d committedPos=%d,%d\n",
+                         m_overlayRequestedTopLeft == m_overlayCommittedTopLeft ? 1 : 0,
+                         m_overlayRequestedTopLeft.x(), m_overlayRequestedTopLeft.y(),
+                         m_overlayCommittedTopLeft.x(), m_overlayCommittedTopLeft.y());
+            std::fflush(stderr);
+            if (m_overlayRequestedTopLeft != m_overlayCommittedTopLeft) {
+                return fail(QStringLiteral("drag-not-committed"));
+            }
         } else {
             // Non-layer-shell: verify the window itself moves during the drag.
             const QPoint before = pos();
