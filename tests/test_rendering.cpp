@@ -246,10 +246,16 @@ void RenderingTest::renderingChecks() {
         const QString p2 = outDir.filePath(QString("tkl_%1_shift.png").arg(shot.name));
         QVERIFY2(pmShift.save(p2), qPrintable(QString("save failed: %1").arg(p2)));
 
-        // Visual sanity on screenshots (sample): legend color present, key bg present
-        QImage img = pm.toImage();
-        QVERIFY(hasColor(img, qRgb(58, 58, 58), 2)); // default key bg #3a3a3a
-        QVERIFY(hasColor(img, qRgb(43, 43, 43), 2)); // background #2b2b2b
+        // Visual sanity on screenshots (sample): the surfaces use the active palette.
+        // Derive the expected colours instead of hardcoding them; a stale dark constant can
+        // match antialiased text pixels and pass even when the theme is completely different.
+        const QImage img = pm.toImage();
+        const QColor keySurface = win.palette().color(QPalette::Button);
+        const QColor windowSurface = win.palette().color(QPalette::Window);
+        QVERIFY2(hasColor(img, keySurface.rgb(), 2),
+                 qPrintable(QStringLiteral("key background %1 not found").arg(keySurface.name())));
+        QVERIFY2(hasColor(img, windowSurface.rgb(), 2),
+                 qPrintable(QStringLiteral("window background %1 not found").arg(windowSurface.name())));
 
         // restore shift off for next iteration
         win.setShiftActiveForTest(false);
