@@ -74,6 +74,7 @@ private:
     InjectionResult injectKeycodeLogged(unsigned int keycode, bool press, const char* reason) const;
 
     bool isStickyModifierAction(const QString& action) const;
+    void rememberStickyModifierAction(const QString& action);
     void applyModifierBracketForPress(const KeyAction& key);
     void applyModifierBracketForRelease(const KeyAction& key);
 
@@ -109,6 +110,13 @@ private:
     unsigned int m_ctrlBracketKeycode = 0;
     unsigned int m_altBracketKeycode = 0;
     unsigned int m_superBracketKeycode = 0;
+
+    // Keysyms to bracket with, updated when the user latches that modifier key. 0 means
+    // the left-side default for layouts that do not provide the key.
+    unsigned long m_shiftModifierKeysym = 0;
+    unsigned long m_ctrlModifierKeysym = 0;
+    unsigned long m_altModifierKeysym = 0;
+    unsigned long m_superModifierKeysym = 0;
 
     // Target keycodes successfully pressed but not yet released, keyed by layout key id.
     // The release uses this mapping so a later modifier/layout change cannot alter it.

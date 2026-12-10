@@ -96,6 +96,7 @@ private:
 
     Mapping resolveKey(const KeyAction& key) const;
     bool isStickyModifierAction(const QString& action) const;
+    void rememberStickyModifierAction(const QString& action);
     bool isCapsAffectedLetter(const KeyAction& key) const;
     void applyModifierBracketForPress(const KeyAction& key);
     void applyModifierBracketForRelease(const KeyAction& key);
@@ -123,6 +124,13 @@ private:
     int m_ctrlBracketKeysym = 0;
     int m_altBracketKeysym = 0;
     int m_superBracketKeysym = 0;
+
+    // Keysyms to bracket with, updated when the user latches that modifier key. 0 means
+    // the left-side default for layouts that do not provide the key.
+    int m_shiftModifierKeysym = 0;
+    int m_ctrlModifierKeysym = 0;
+    int m_altModifierKeysym = 0;
+    int m_superModifierKeysym = 0;
 
     // Target keysyms successfully pressed but not yet released, keyed by layout key id.
     // The release uses this mapping so later modifier/layout state cannot alter it.

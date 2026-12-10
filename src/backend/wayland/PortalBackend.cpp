@@ -459,6 +459,21 @@ bool PortalBackend::isStickyModifierAction(const QString& action) const {
            action == QLatin1String("Super_L") || action == QLatin1String("Super_R");
 }
 
+void PortalBackend::rememberStickyModifierAction(const QString& action) {
+    // Remember which side the user latched so Alt_R brackets as Alt_R instead of Alt_L.
+    const int ks = osk::layout::keysymForAction(action);
+    if (ks == 0) return;
+    if (action == QLatin1String("Shift_L") || action == QLatin1String("Shift_R")) {
+        m_shiftModifierKeysym = ks;
+    } else if (action == QLatin1String("Control_L") || action == QLatin1String("Control_R")) {
+        m_ctrlModifierKeysym = ks;
+    } else if (action == QLatin1String("Alt_L") || action == QLatin1String("Alt_R")) {
+        m_altModifierKeysym = ks;
+    } else if (action == QLatin1String("Super_L") || action == QLatin1String("Super_R")) {
+        m_superModifierKeysym = ks;
+    }
+}
+
 bool PortalBackend::isCapsAffectedLetter(const KeyAction& key) const {
     if (key.kind != QLatin1String("char")) return false;
     if (!key.isLetter) return false;
@@ -594,19 +609,19 @@ void PortalBackend::applyModifierBracketForPress(const KeyAction& key) {
         needShift = (m_shiftActive != m_capsLockActive);
     }
     if (needShift && !m_shiftPhysDown) {
-        m_shiftBracketKeysym = XK_Shift_L;
+        m_shiftBracketKeysym = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
         if (sendKeysym(m_shiftBracketKeysym, 1u).ok) m_shiftPhysDown = true;
     }
     if (m_ctrlActive && !m_ctrlPhysDown) {
-        m_ctrlBracketKeysym = XK_Control_L;
+        m_ctrlBracketKeysym = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
         if (sendKeysym(m_ctrlBracketKeysym, 1u).ok) m_ctrlPhysDown = true;
     }
     if (m_altActive && !m_altPhysDown) {
-        m_altBracketKeysym = XK_Alt_L;
+        m_altBracketKeysym = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
         if (sendKeysym(m_altBracketKeysym, 1u).ok) m_altPhysDown = true;
     }
     if (m_superActive && !m_superPhysDown) {
-        m_superBracketKeysym = XK_Super_L;
+        m_superBracketKeysym = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
         if (sendKeysym(m_superBracketKeysym, 1u).ok) m_superPhysDown = true;
     }
 }
@@ -681,6 +696,7 @@ void PortalBackend::shutdown() {
 
 InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
+        rememberStickyModifierAction(key.action);
         const Mapping mm = resolveKey(key);
         if (debugBackendEnabled()) {
             if (debugBackendEnabled()) {

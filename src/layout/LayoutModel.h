@@ -14,6 +14,23 @@ enum class KeyKind {
     Navigation
 };
 
+// Logical role of a modifier/lock key. Side and keysym come from the key's `action`
+// (for example role Alt + action Alt_R). Optional in layout data; when absent it is
+// derived from the shipped ids so existing layouts keep working.
+enum class KeyRole {
+    None,
+    Shift,
+    Ctrl,
+    Alt,
+    Super,
+    CapsLock,
+    ScrollLock,
+    NumLock
+};
+
+bool isModifierRole(KeyRole role);
+bool isLockRole(KeyRole role);
+
 struct LayoutMeta {
     QString name;
     int version = 0;
@@ -44,6 +61,7 @@ struct LayoutKey {
     double h = 1.0;
     QString group;
     KeyKind kind = KeyKind::Action;
+    KeyRole role = KeyRole::None;
     QString symbol;
     QString action;
     bool stickyEligible = false;

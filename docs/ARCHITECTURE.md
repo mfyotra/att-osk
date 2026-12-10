@@ -15,7 +15,7 @@
 |---|---|
 | **UI layer** (`src/ui`) | Renders the keyboard and title/drag bar, handles pointer input, paints key/latch/lock state, and shows capability and limitation messages. Applies window hints through Qt APIs. Includes no X11 or Wayland protocol headers; uses the optional LayerShellQt wrapper for the Wayland overlay. |
 | **Keyboard controller** (`src/controller`) | State machine for key press/release, sticky and locked modifiers, Caps Lock and Scroll Lock, and per-key modifier bracketing. No display-server calls. |
-| **Layout manager** (`src/layout`) | Loads and validates the data-driven layout (`data/layouts/classic-tkl.json`): geometry, key ids, labels, groups, actions. Modifier and lock roles are still inferred from key ids, not from the file. No platform headers. |
+| **Layout manager** (`src/layout`) | Loads and validates the data-driven layout (`data/layouts/classic-tkl.json`): geometry, key ids, labels, groups, actions, and optional key roles. When a key omits `role`, the role is inferred from the shipped key ids. No platform headers. |
 | **Input backend interface** (`src/backend/interface`) | Platform-neutral types (`BackendCapabilities`, `InjectionResult`, `KeyAction`) and the `InputBackend` interface. |
 | **X11 backend** (`src/backend/x11`) | XTEST injection and keysym-to-keycode mapping. The only module that includes X11/XTEST headers. |
 | **Wayland backend** (`src/backend/wayland`) | RemoteDesktop portal session and `NotifyKeyboardKeysym` injection over D-Bus. The only module with portal-specific code. |

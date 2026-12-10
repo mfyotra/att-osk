@@ -15,6 +15,8 @@ class LayoutTest : public QObject {
 
 private slots:
     void loadsClassicTkl();
+    void keyRoles();
+    void acceptsExplicitRole();
     void failsOnInvalid();
     void failsOnMissing();
     void rejectsUnsafeLayouts();
@@ -27,6 +29,14 @@ static QString layoutPath() {
     if (QFileInfo::exists(path)) return QFileInfo(path).absoluteFilePath();
 #endif
     return {};
+}
+
+static QJsonObject layoutObject() {
+    const QString path = layoutPath();
+    if (path.isEmpty()) return {};
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(f.readAll()).object();
 }
 
 void LayoutTest::loadsClassicTkl() {
@@ -58,6 +68,82 @@ void LayoutTest::loadsClassicTkl() {
     QVERIFY(foundRight);
     QVERIFY(!foundNumpad);
     QVERIFY(foundTwoSymbol);
+}
+
+void LayoutTest::keyRoles() {
+    const QString path = layoutPath();
+    QVERIFY2(!path.isEmpty(), "Could not locate classic-tkl.json for test");
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+
+    auto roleOf = [&](const QString& id) {
+        for (const auto& key : model->keys) {
+            if (key.id == id) return key.role;
+        }
+        return osk::layout::KeyRole::None;
+    };
+    using R = osk::layout::KeyRole;
+    QVERIFY(roleOf(QStringLiteral("lshift")) == R::Shift);
+    QVERIFY(roleOf(QStringLiteral("rshift")) == R::Shift);
+    QVERIFY(roleOf(QStringLiteral("lctrl")) == R::Ctrl);
+    QVERIFY(roleOf(QStringLiteral("rctrl")) == R::Ctrl);
+    QVERIFY(roleOf(QStringLiteral("lalt")) == R::Alt);
+    QVERIFY(roleOf(QStringLiteral("ralt")) == R::Alt);
+    QVERIFY(roleOf(QStringLiteral("lwin")) == R::Super);
+    QVERIFY(roleOf(QStringLiteral("rwin")) == R::Super);
+    QVERIFY(roleOf(QStringLiteral("capslock")) == R::CapsLock);
+    QVERIFY(roleOf(QStringLiteral("scrolllock")) == R::ScrollLock);
+    QVERIFY(roleOf(QStringLiteral("a")) == R::None);
+
+    // The right Alt key must bracket with the right-side keysym, not Alt_L.
+    bool foundRalt = false;
+    for (const auto& key : model->keys) {
+        if (key.id != QStringLiteral("ralt")) continue;
+        foundRalt = true;
+        QCOMPARE(key.action, QStringLiteral("Alt_R"));
+        QCOMPARE(osk::layout::keysymForAction(key.action), 0xffea);
+    }
+    QVERIFY(foundRalt);
+}
+
+void LayoutTest::acceptsExplicitRole() {
+    QJsonObject root = layoutObject();
+    QVERIFY(!root.isEmpty());
+    QJsonArray keys = root.value("keys").toArray();
+
+    int raltIndex = -1;
+    for (int i = 0; i < keys.size(); ++i) {
+        if (keys.at(i).toObject().value("id").toString() == QStringLiteral("ralt")) raltIndex = i;
+    }
+    QVERIFY(raltIndex >= 0);
+
+    // A custom id works when the layout gives it an explicit role.
+    QJsonObject ralt = keys.at(raltIndex).toObject();
+    ralt["id"] = QStringLiteral("altgr");
+    ralt["role"] = QStringLiteral("alt");
+    keys.replace(raltIndex, ralt);
+    root["keys"] = keys;
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath("custom-role.json");
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    f.write(QJsonDocument(root).toJson());
+    f.close();
+
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+    bool found = false;
+    for (const auto& key : model->keys) {
+        if (key.id == QStringLiteral("altgr")) {
+            found = true;
+            QVERIFY(key.role == osk::layout::KeyRole::Alt);
+        }
+    }
+    QVERIFY(found);
 }
 
 void LayoutTest::failsOnInvalid() {
@@ -111,6 +197,11 @@ void LayoutTest::rejectsUnsafeLayouts() {
 
     QJsonObject root = original;
     QJsonArray keys = root.value("keys").toArray();
+    int raltIndex = -1;
+    for (int i = 0; i < keys.size(); ++i) {
+        if (keys.at(i).toObject().value("id").toString() == QStringLiteral("ralt")) raltIndex = i;
+    }
+    QVERIFY(raltIndex >= 0);
 
     // Geometry far outside the allowed range.
     {
@@ -156,6 +247,50 @@ void LayoutTest::rejectsUnsafeLayouts() {
         QJsonObject r = root;
         r["keys"] = bad;
         expectRejected("unknown-action.json", r);
+    }
+
+    // Role name outside the allowed set.
+    {
+        QJsonObject k = keys.at(raltIndex).toObject();
+        k["role"] = QStringLiteral("hyper");
+        QJsonArray bad = keys;
+        bad.replace(raltIndex, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("unknown-role.json", r);
+    }
+
+    // Role that does not fit the key kind (modifier role on an action key).
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["role"] = QStringLiteral("alt");
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("role-kind-mismatch.json", r);
+    }
+
+    // Role that does not match the action.
+    {
+        QJsonObject k = keys.at(raltIndex).toObject();
+        k["role"] = QStringLiteral("ctrl");
+        QJsonArray bad = keys;
+        bad.replace(raltIndex, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("role-action-mismatch.json", r);
+    }
+
+    // Role must be a string.
+    {
+        QJsonObject k = keys.at(raltIndex).toObject();
+        k["role"] = 7;
+        QJsonArray bad = keys;
+        bad.replace(raltIndex, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("role-not-string.json", r);
     }
 
     // Overlapping key rectangles.

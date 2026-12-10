@@ -47,6 +47,74 @@ bool actionAllowedForKind(KeyKind kind, const QString& action) {
     return false;
 }
 
+bool parseRole(const QString& roleStr, KeyRole* role) {
+    if (roleStr == QLatin1String("shift")) *role = KeyRole::Shift;
+    else if (roleStr == QLatin1String("ctrl")) *role = KeyRole::Ctrl;
+    else if (roleStr == QLatin1String("alt")) *role = KeyRole::Alt;
+    else if (roleStr == QLatin1String("super")) *role = KeyRole::Super;
+    else if (roleStr == QLatin1String("capslock")) *role = KeyRole::CapsLock;
+    else if (roleStr == QLatin1String("scrolllock")) *role = KeyRole::ScrollLock;
+    else if (roleStr == QLatin1String("numlock")) *role = KeyRole::NumLock;
+    else return false;
+    return true;
+}
+
+const char* roleName(KeyRole role) {
+    switch (role) {
+    case KeyRole::None: return "none";
+    case KeyRole::Shift: return "shift";
+    case KeyRole::Ctrl: return "ctrl";
+    case KeyRole::Alt: return "alt";
+    case KeyRole::Super: return "super";
+    case KeyRole::CapsLock: return "capslock";
+    case KeyRole::ScrollLock: return "scrolllock";
+    case KeyRole::NumLock: return "numlock";
+    }
+    return "none";
+}
+
+// Defaults for the shipped ids. Unknown ids need an explicit "role" to take part in
+// logical modifier/lock state.
+KeyRole defaultRoleForId(const QString& id) {
+    if (id == QLatin1String("lshift") || id == QLatin1String("rshift")) return KeyRole::Shift;
+    if (id == QLatin1String("lctrl") || id == QLatin1String("rctrl")) return KeyRole::Ctrl;
+    if (id == QLatin1String("lalt") || id == QLatin1String("ralt")) return KeyRole::Alt;
+    if (id == QLatin1String("lwin") || id == QLatin1String("rwin")) return KeyRole::Super;
+    if (id == QLatin1String("capslock")) return KeyRole::CapsLock;
+    if (id == QLatin1String("scrolllock")) return KeyRole::ScrollLock;
+    if (id == QLatin1String("numlock")) return KeyRole::NumLock;
+    return KeyRole::None;
+}
+
+bool roleAllowedForKind(KeyRole role, KeyKind kind) {
+    if (role == KeyRole::None) return true;
+    if (isModifierRole(role)) return kind == KeyKind::Modifier;
+    if (isLockRole(role)) return kind == KeyKind::Lock;
+    return false;
+}
+
+bool roleMatchesAction(KeyRole role, const QString& action) {
+    switch (role) {
+    case KeyRole::None:
+        return true;
+    case KeyRole::Shift:
+        return action == QLatin1String("Shift_L") || action == QLatin1String("Shift_R");
+    case KeyRole::Ctrl:
+        return action == QLatin1String("Control_L") || action == QLatin1String("Control_R");
+    case KeyRole::Alt:
+        return action == QLatin1String("Alt_L") || action == QLatin1String("Alt_R");
+    case KeyRole::Super:
+        return action == QLatin1String("Super_L") || action == QLatin1String("Super_R");
+    case KeyRole::CapsLock:
+        return action == QLatin1String("Caps_Lock");
+    case KeyRole::ScrollLock:
+        return action == QLatin1String("Scroll_Lock");
+    case KeyRole::NumLock:
+        return action == QLatin1String("Num_Lock");
+    }
+    return false;
+}
+
 bool rectanglesOverlap(const LayoutKey& a, const LayoutKey& b) {
     const double ix = std::min(a.x + a.w, b.x + b.w) - std::max(a.x, b.x);
     const double iy = std::min(a.y + a.h, b.y + b.h) - std::max(a.y, b.y);
@@ -90,6 +158,16 @@ bool LayoutKey::isLetterKey() const {
     if (label.size() != 1) return false;
     const QChar c = label.at(0);
     return c.isLetter() && c.unicode() >= 'A' && c.unicode() <= 'Z';
+}
+
+bool isModifierRole(KeyRole role) {
+    return role == KeyRole::Shift || role == KeyRole::Ctrl
+        || role == KeyRole::Alt || role == KeyRole::Super;
+}
+
+bool isLockRole(KeyRole role) {
+    return role == KeyRole::CapsLock || role == KeyRole::ScrollLock
+        || role == KeyRole::NumLock;
 }
 
 std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QString* errorOut) {
@@ -274,6 +352,28 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
             return fail(QString("%1: action '%2' is not valid for kind '%3'")
                             .arg(ctx, key.action, kindStr));
         }
+
+        if (ko.contains("role")) {
+            if (!ko.value("role").isString()) {
+                return fail(QString("%1: key '%2' role must be a string").arg(ctx, key.id));
+            }
+            const QString roleStr = ko.value("role").toString();
+            if (!parseRole(roleStr, &key.role)) {
+                return fail(QString("%1: key '%2' has invalid role '%3'").arg(ctx, key.id, roleStr));
+            }
+        } else {
+            // Backward compatible defaults for the shipped ids; unknown ids stay None.
+            key.role = defaultRoleForId(key.id);
+        }
+        if (!roleAllowedForKind(key.role, key.kind)) {
+            return fail(QString("%1: key '%2' role '%3' is not valid for kind '%4'")
+                            .arg(ctx, key.id, QLatin1String(roleName(key.role)), kindStr));
+        }
+        if (!roleMatchesAction(key.role, key.action)) {
+            return fail(QString("%1: key '%2' role '%3' does not match action '%4'")
+                            .arg(ctx, key.id, QLatin1String(roleName(key.role)), key.action));
+        }
+
         key.stickyEligible = ko.value("stickyEligible").toBool(false);
         key.toggleLock = ko.value("toggleLock").toBool(false);
         key.spansRows = ko.value("spansRows").toBool(false);

@@ -64,9 +64,10 @@ the keyboard.
 
 ## 6. Layout: data-driven JSON
 
-**Decision:** Load key geometry, ids, labels, groups, and actions from
-`data/layouts/classic-tkl.json`. Modifier and lock roles are inferred from key ids for
-now. Validate and fail fast on an invalid file.
+**Decision:** Load key geometry, ids, labels, groups, actions, and optional roles from
+`data/layouts/classic-tkl.json`. A key's `role` (for example `alt` with action `Alt_R`)
+names its logical modifier or lock; when it is omitted, the role is inferred from the
+shipped key ids. Validate and fail fast on an invalid file.
 
 **Why:** Layout changes do not require recompiling; geometry is not hard-coded in the UI.
 

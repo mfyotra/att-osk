@@ -237,6 +237,22 @@ bool X11Backend::isStickyModifierAction(const QString& action) const {
            action == QLatin1String("Super_L") || action == QLatin1String("Super_R");
 }
 
+void X11Backend::rememberStickyModifierAction(const QString& action) {
+    // Remember which side the user latched so a custom layout (or AltGr-style Alt_R) brackets
+    // with that key's keysym instead of always using the left-side key.
+    const unsigned long ks = keysymForAction(action);
+    if (ks == NoSymbol) return;
+    if (action == QLatin1String("Shift_L") || action == QLatin1String("Shift_R")) {
+        m_shiftModifierKeysym = ks;
+    } else if (action == QLatin1String("Control_L") || action == QLatin1String("Control_R")) {
+        m_ctrlModifierKeysym = ks;
+    } else if (action == QLatin1String("Alt_L") || action == QLatin1String("Alt_R")) {
+        m_altModifierKeysym = ks;
+    } else if (action == QLatin1String("Super_L") || action == QLatin1String("Super_R")) {
+        m_superModifierKeysym = ks;
+    }
+}
+
 X11Backend::Mapping X11Backend::resolveKey(const KeyAction& key) const {
     Mapping m;
     if (!m_display || !m_caps.canInject) {
@@ -417,49 +433,53 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
     // Sticky/locked modifiers: press right before the next key press (per-key bracketing).
     // This avoids holding modifiers while armed (crash safety) and provides Shift for this key.
     if (m_shiftActive && !m_shiftPhysDown) {
-        m_shiftBracketKeycode = keysymToKeycode(XK_Shift_L);
+        const unsigned long shiftKs = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
+        m_shiftBracketKeycode = keysymToKeycode(shiftKs);
         if (m_shiftBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_shiftBracketKeycode, true, "bracket Shift_L down (before target press)");
+            auto r = injectKeycodeLogged(m_shiftBracketKeycode, true, "bracket Shift down (before target press)");
             m_shiftPhysDown = r.ok;
         } else {
             if (debugKeysEnabled()) {
-                std::fprintf(stderr, "[X11Backend] bracket Shift_L: no keycode in active mapping\n");
+                std::fprintf(stderr, "[X11Backend] bracket Shift: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
         }
     }
     if (m_ctrlActive && !m_ctrlPhysDown) {
-        m_ctrlBracketKeycode = keysymToKeycode(XK_Control_L);
+        const unsigned long ctrlKs = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
+        m_ctrlBracketKeycode = keysymToKeycode(ctrlKs);
         if (m_ctrlBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_ctrlBracketKeycode, true, "bracket Control_L down (before target press)");
+            auto r = injectKeycodeLogged(m_ctrlBracketKeycode, true, "bracket Control down (before target press)");
             m_ctrlPhysDown = r.ok;
         } else {
             if (debugKeysEnabled()) {
-                std::fprintf(stderr, "[X11Backend] bracket Control_L: no keycode in active mapping\n");
+                std::fprintf(stderr, "[X11Backend] bracket Control: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
         }
     }
     if (m_altActive && !m_altPhysDown) {
-        m_altBracketKeycode = keysymToKeycode(XK_Alt_L);
+        const unsigned long altKs = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
+        m_altBracketKeycode = keysymToKeycode(altKs);
         if (m_altBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_altBracketKeycode, true, "bracket Alt_L down (before target press)");
+            auto r = injectKeycodeLogged(m_altBracketKeycode, true, "bracket Alt down (before target press)");
             m_altPhysDown = r.ok;
         } else {
             if (debugKeysEnabled()) {
-                std::fprintf(stderr, "[X11Backend] bracket Alt_L: no keycode in active mapping\n");
+                std::fprintf(stderr, "[X11Backend] bracket Alt: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
         }
     }
     if (m_superActive && !m_superPhysDown) {
-        m_superBracketKeycode = keysymToKeycode(XK_Super_L);
+        const unsigned long superKs = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
+        m_superBracketKeycode = keysymToKeycode(superKs);
         if (m_superBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_superBracketKeycode, true, "bracket Super_L down (before target press)");
+            auto r = injectKeycodeLogged(m_superBracketKeycode, true, "bracket Super down (before target press)");
             m_superPhysDown = r.ok;
         } else {
             if (debugKeysEnabled()) {
-                std::fprintf(stderr, "[X11Backend] bracket Super_L: no keycode in active mapping\n");
+                std::fprintf(stderr, "[X11Backend] bracket Super: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
         }
@@ -471,22 +491,22 @@ void X11Backend::applyModifierBracketForRelease(const KeyAction& key) {
 
     // Release bracketed modifiers right after the target key release (reverse order).
     if (m_superPhysDown && m_superBracketKeycode != 0) {
-        injectKeycodeLogged(m_superBracketKeycode, false, "bracket Super_L up (after target release)");
+        injectKeycodeLogged(m_superBracketKeycode, false, "bracket Super up (after target release)");
         m_superPhysDown = false;
         m_superBracketKeycode = 0;
     }
     if (m_altPhysDown && m_altBracketKeycode != 0) {
-        injectKeycodeLogged(m_altBracketKeycode, false, "bracket Alt_L up (after target release)");
+        injectKeycodeLogged(m_altBracketKeycode, false, "bracket Alt up (after target release)");
         m_altPhysDown = false;
         m_altBracketKeycode = 0;
     }
     if (m_ctrlPhysDown && m_ctrlBracketKeycode != 0) {
-        injectKeycodeLogged(m_ctrlBracketKeycode, false, "bracket Control_L up (after target release)");
+        injectKeycodeLogged(m_ctrlBracketKeycode, false, "bracket Control up (after target release)");
         m_ctrlPhysDown = false;
         m_ctrlBracketKeycode = 0;
     }
     if (m_shiftPhysDown && m_shiftBracketKeycode != 0) {
-        injectKeycodeLogged(m_shiftBracketKeycode, false, "bracket Shift_L up (after target release)");
+        injectKeycodeLogged(m_shiftBracketKeycode, false, "bracket Shift up (after target release)");
         m_shiftPhysDown = false;
         m_shiftBracketKeycode = 0;
     }
@@ -500,16 +520,16 @@ void X11Backend::releaseAllModifiers() {
     }
     // Safety net on exit: release any modifiers we injected/hold.
     if (m_superPhysDown && m_superBracketKeycode != 0) {
-        injectKeycodeLogged(m_superBracketKeycode, false, "safety release Super_L (exit)");
+        injectKeycodeLogged(m_superBracketKeycode, false, "safety release Super bracket (exit)");
     }
     if (m_altPhysDown && m_altBracketKeycode != 0) {
-        injectKeycodeLogged(m_altBracketKeycode, false, "safety release Alt_L (exit)");
+        injectKeycodeLogged(m_altBracketKeycode, false, "safety release Alt bracket (exit)");
     }
     if (m_ctrlPhysDown && m_ctrlBracketKeycode != 0) {
-        injectKeycodeLogged(m_ctrlBracketKeycode, false, "safety release Control_L (exit)");
+        injectKeycodeLogged(m_ctrlBracketKeycode, false, "safety release Control bracket (exit)");
     }
     if (m_shiftPhysDown && m_shiftBracketKeycode != 0) {
-        injectKeycodeLogged(m_shiftBracketKeycode, false, "safety release Shift_L (exit)");
+        injectKeycodeLogged(m_shiftBracketKeycode, false, "safety release Shift bracket (exit)");
     }
     m_shiftPhysDown = m_ctrlPhysDown = m_altPhysDown = m_superPhysDown = false;
     m_shiftBracketKeycode = m_ctrlBracketKeycode = m_altBracketKeycode = m_superBracketKeycode = 0;
@@ -539,6 +559,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
     // Sticky modifiers (Shift/Ctrl/Alt/Super): do NOT inject an immediate tap.
     // They are armed/latched/locked in UI/controller state and applied via per-key bracketing.
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
+        rememberStickyModifierAction(key.action);
         const Mapping mm = resolveKey(key);
         if (debugKeysEnabled()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx reply=ok(no-tap,sticky)\n",
