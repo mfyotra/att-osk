@@ -48,21 +48,26 @@ QString withActiveBackend(const QString& text, const QString& activeBackend) {
     return QStringLiteral("%1 — %2").arg(text, activeBackend);
 }
 
+// File-local translation context: these helpers are not QObject members.
+QString trUi(const char* text) {
+    return QCoreApplication::translate("KeyboardWindow", text);
+}
+
 QString friendlyStatusText(osk::backend::BackendStatus status, bool canInject, const QString& activeBackend) {
     using S = osk::backend::BackendStatus;
     if (status == S::WaitingPermission) {
-        return withActiveBackend(QStringLiteral("Waiting for permission…"), activeBackend);
+        return withActiveBackend(trUi("Waiting for permission…"), activeBackend);
     }
     if (canInject) {
-        return withActiveBackend(QStringLiteral("Ready to type"), activeBackend);
+        return withActiveBackend(trUi("Ready to type"), activeBackend);
     }
     if (status == S::Denied) {
-        return withActiveBackend(QStringLiteral("Permission needed to type"), activeBackend);
+        return withActiveBackend(trUi("Permission needed to type"), activeBackend);
     }
     if (status == S::Unknown) {
-        return QStringLiteral("Getting ready…");
+        return trUi("Getting ready…");
     }
-    return withActiveBackend(QStringLiteral("Can’t type right now"), activeBackend);
+    return withActiveBackend(trUi("Can’t type right now"), activeBackend);
 }
 
 // Modifier and lock keys are toggle-like for assistive technology: the accessible
@@ -151,7 +156,7 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
         const auto caps = m_backend->capabilities();
         m_baseStatusText = friendlyStatusText(caps.status, caps.canInject, caps.backendName);
     } else {
-        m_baseStatusText = QStringLiteral("Can’t type right now");
+        m_baseStatusText = tr("Can’t type right now");
     }
     updateRetryAffordance();
 
@@ -294,7 +299,7 @@ void KeyboardWindow::computeLayoutMetrics() {
 }
 
 void KeyboardWindow::applyWindowHints() {
-    setWindowTitle(QStringLiteral("On-Screen Keyboard"));
+    setWindowTitle(tr("On-Screen Keyboard"));
 
     // Best-effort: keep the keyboard usable without stealing focus from the target app.
     // Actual behavior depends on the desktop/compositor and is verified by real runs.
@@ -306,7 +311,7 @@ void KeyboardWindow::applyWindowHints() {
     setAttribute(Qt::WA_ShowWithoutActivating, true);
     setAttribute(Qt::WA_X11DoNotAcceptFocus, true);
     setFocusPolicy(Qt::NoFocus);
-    setToolTip(QStringLiteral("Click a key to type into the app you were using."));
+    setToolTip(tr("Click a key to type into the app you were using."));
 }
 
 static int oskClampOverlayMargin(int value, int screenSize, int windowSize, int minKeepVisible) {
@@ -642,9 +647,9 @@ void KeyboardWindow::buildUi() {
     legendLayout->setContentsMargins(6, 2, 6, 2);
     legendLayout->setSpacing(8);
 
-    auto* dragHint = new QLabel(QStringLiteral("⋮⋮ drag here"), m_legendBar);
+    auto* dragHint = new QLabel(tr("⋮⋮ drag here"), m_legendBar);
     dragHint->setStyleSheet(QStringLiteral("color: #b8b8b8; font-size: 10px; padding-right: 6px;"));
-    dragHint->setToolTip(QStringLiteral("Drag this bar to move the keyboard"));
+    dragHint->setToolTip(tr("Drag this bar to move the keyboard"));
     dragHint->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     legendLayout->addWidget(dragHint);
 
@@ -660,10 +665,10 @@ void KeyboardWindow::buildUi() {
         legendLayout->addWidget(label);
     };
 
-    addLegendItem(QStringLiteral("#4a4a2a"), QStringLiteral("#9a9a5a"), QStringLiteral("Sticky (latched)"));
-    addLegendItem(QStringLiteral("#2f4f5d"), QStringLiteral("#6fa0b8"), QStringLiteral("Locked (modifier)"));
-    addLegendItem(QStringLiteral("#2f5d2f"), QStringLiteral("#6fa86f"), QStringLiteral("Lock key on"));
-    addLegendItem(QStringLiteral("#5a5a5a"), QStringLiteral("#aaaaaa"), QStringLiteral("Pressed"));
+    addLegendItem(QStringLiteral("#4a4a2a"), QStringLiteral("#9a9a5a"), tr("Sticky (latched)"));
+    addLegendItem(QStringLiteral("#2f4f5d"), QStringLiteral("#6fa0b8"), tr("Locked (modifier)"));
+    addLegendItem(QStringLiteral("#2f5d2f"), QStringLiteral("#6fa86f"), tr("Lock key on"));
+    addLegendItem(QStringLiteral("#5a5a5a"), QStringLiteral("#aaaaaa"), tr("Pressed"));
     legendLayout->addStretch(1);
 
     m_statusLabel = new QLabel(m_legendBar);
@@ -1045,8 +1050,8 @@ void KeyboardWindow::updateRetryAffordance() {
     if (!m_statusLabel) return;
     const bool retry = m_backend && m_backend->canRetry();
     m_statusLabel->setCursor(retry ? Qt::PointingHandCursor : Qt::ArrowCursor);
-    m_statusLabel->setToolTip(retry ? QStringLiteral("Click to ask the desktop again") : QString());
-    m_statusLabel->setText(retry ? m_baseStatusText + QStringLiteral(" — click to retry")
+    m_statusLabel->setToolTip(retry ? tr("Click to ask the desktop again") : QString());
+    m_statusLabel->setText(retry ? m_baseStatusText + tr(" — click to retry")
                                  : m_baseStatusText);
 }
 
@@ -1441,9 +1446,9 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
         const auto action = makeKeyAction(key);
         const auto res = m_backend->keyPressed(action);
         if (!res.ok && res.unsupported) {
-            setStatusText(QStringLiteral("Can’t type that key here"), true);
+            setStatusText(tr("Can’t type that key here"), true);
         } else if (!res.ok && !res.message.isEmpty()) {
-            setStatusText(QStringLiteral("Couldn’t type that key"), true);
+            setStatusText(tr("Couldn’t type that key"), true);
         }
 
         // Lock keys: the X11 server owns the state. Mirror it when the backend can report it,

@@ -33,6 +33,11 @@
 
 namespace {
 
+// Translation context for the non-QObject CLI/app strings.
+QString trApp(const char* text) {
+    return QCoreApplication::translate("main", text);
+}
+
 QString findLayoutPath() {
     // Search the installed data directory first, then the build-tree data directory. No
     // current-directory or relative fallback: a planted layout must not be picked up.
@@ -101,25 +106,25 @@ int main(int argc, char* argv[]) {
     app.setQuitOnLastWindowClosed(true);
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Floating on-screen keyboard for X11 and Wayland."));
+    parser.setApplicationDescription(trApp("Floating on-screen keyboard for X11 and Wayland."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption backendOption(
         QStringLiteral("backend"),
-        QStringLiteral("Backend for this run: auto, x11, or wayland."),
+        trApp("Backend for this run: auto, x11, or wayland."),
         QStringLiteral("mode"));
     const QCommandLineOption selfCheckOption(
         QStringLiteral("self-check"),
-        QStringLiteral("Run the local checks without typing into any window."));
+        trApp("Run the local checks without typing into any window."));
     const QCommandLineOption selfCheckInjectOption(
         QStringLiteral("self-check-inject"),
-        QStringLiteral("Run the checks and type one key into the focused window."));
+        trApp("Run the checks and type one key into the focused window."));
     const QCommandLineOption checkLayoutOption(
         QStringLiteral("check-layout"),
-        QStringLiteral("Print the resolved layout path and key count, then exit."));
+        trApp("Print the resolved layout path and key count, then exit."));
     const QCommandLineOption portalPersistOption(
         QStringLiteral("portal-persist"),
-        QStringLiteral("Ask the desktop to remember the portal grant across launches."));
+        trApp("Ask the desktop to remember the portal grant across launches."));
     parser.addOption(backendOption);
     parser.addOption(selfCheckOption);
     parser.addOption(selfCheckInjectOption);
@@ -148,7 +153,7 @@ int main(int argc, char* argv[]) {
 
     const QString layoutPath = findLayoutPath();
     if (layoutPath.isEmpty()) {
-        const QString msg = QStringLiteral("Failed to locate layout file (expected data/layouts/classic-tkl.json).");
+        const QString msg = trApp("Failed to locate layout file (expected data/layouts/classic-tkl.json).");
         qCritical().noquote() << msg;
         QMessageBox::critical(nullptr, QStringLiteral("att-osk"), msg);
         return 2;
@@ -157,7 +162,7 @@ int main(int argc, char* argv[]) {
     QString error;
     auto modelOpt = osk::layout::LayoutModel::loadFromFile(layoutPath, &error);
     if (!modelOpt) {
-        const QString msg = QStringLiteral("Failed to load layout: %1").arg(error);
+        const QString msg = trApp("Failed to load layout: %1").arg(error);
         qCritical().noquote() << msg;
         QMessageBox::critical(nullptr, QStringLiteral("att-osk"), msg);
         return 3;
@@ -178,7 +183,7 @@ int main(int argc, char* argv[]) {
     if (lockDir.isEmpty()) lockDir = QDir::tempPath();
     QLockFile instanceLock(QDir(lockDir).filePath(QStringLiteral("att-osk.lock")));
     if (!instanceLock.tryLock(100)) {
-        const QString msg = QStringLiteral("att-osk is already running.");
+        const QString msg = trApp("att-osk is already running.");
         qCritical().noquote() << msg;
         QMessageBox::critical(nullptr, QStringLiteral("att-osk"), msg);
         return 4;
