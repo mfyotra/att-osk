@@ -34,3 +34,24 @@ add_executable(test_controller
 target_include_directories(test_controller PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(test_controller PRIVATE Qt6::Core Qt6::Test osk_controller)
 add_test(NAME controller COMMAND test_controller)
+
+add_executable(test_settings
+    test_settings.cpp
+)
+target_include_directories(test_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_settings PRIVATE Qt6::Core Qt6::Test osk_settings)
+add_test(NAME settings COMMAND test_settings)
+
+add_executable(test_selfcheck
+    test_selfcheck.cpp
+)
+target_include_directories(test_selfcheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_definitions(test_selfcheck PRIVATE
+    OSK_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../data/layouts"
+)
+target_link_libraries(test_selfcheck PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test
+    osk_ui osk_layout osk_controller osk_settings
+)
+add_test(NAME selfcheck COMMAND test_selfcheck)
+set_tests_properties(selfcheck PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
