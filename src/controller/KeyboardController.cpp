@@ -24,12 +24,14 @@ bool debugKeysEnabled() {
 
 KeyboardController::KeyboardController(QObject* parent) : QObject(parent) {}
 
-void KeyboardController::registerKey(const QString& id, bool isModifier, bool stickyEligible, bool isLock, bool toggleLock) {
+void KeyboardController::registerKey(const QString& id, bool isModifier, bool stickyEligible,
+                                     bool isLock, bool toggleLock, osk::layout::KeyRole role) {
     KeyInfo info;
     info.isModifier = isModifier;
     info.stickyEligible = stickyEligible;
     info.isLock = isLock;
     info.toggleLock = toggleLock;
+    info.role = role;
     m_keyInfo.insert(id, info);
     if (isModifier) {
         m_modState.insert(id, ModifierState::Off);
@@ -95,6 +97,46 @@ ModifierState KeyboardController::modifierState(const QString& id) const {
 
 bool KeyboardController::isLockActive(const QString& id) const {
     return m_lockState.value(id, false);
+}
+
+osk::layout::KeyRole KeyboardController::roleOf(const QString& id) const {
+    return m_keyInfo.value(id).role;
+}
+
+osk::layout::LogicalState KeyboardController::logicalState() const {
+    osk::layout::LogicalState state;
+    for (auto it = m_modState.constBegin(); it != m_modState.constEnd(); ++it) {
+        if (it.value() == ModifierState::Off) continue;
+        const auto role = roleOf(it.key());
+        if (osk::layout::isModifierRole(role)) {
+            state.modifiers = state.modifiers | osk::layout::modifierMaskForRole(role);
+        }
+    }
+    for (auto it = m_lockState.constBegin(); it != m_lockState.constEnd(); ++it) {
+        if (!it.value()) continue;
+        state.locks = state.locks | osk::layout::lockMaskForRole(roleOf(it.key()));
+    }
+    return state;
+}
+
+osk::layout::LogicalState KeyboardController::effectiveState(const QString& pressedId) const {
+    osk::layout::LogicalState state = logicalState();
+    const KeyInfo info = m_keyInfo.value(pressedId);
+
+    // Sticky modifier key: this press toggles it, and the old UI evaluated it as "not Off"
+    // (Off -> Latched, Latched -> Locked, Locked -> Off). Keep that exact behavior.
+    if (info.isModifier && info.stickyEligible && osk::layout::isModifierRole(info.role)) {
+        const bool active = modifierState(pressedId) != ModifierState::Off;
+        state.modifiers = osk::layout::withModifier(
+            state.modifiers, osk::layout::modifierMaskForRole(info.role), active);
+    }
+
+    // Toggle lock key: the state it is about to switch to.
+    if (info.isLock && info.toggleLock && info.role == osk::layout::KeyRole::CapsLock) {
+        state.locks = osk::layout::withLock(
+            state.locks, osk::layout::LockMask::CapsLock, !isLockActive(pressedId));
+    }
+    return state;
 }
 
 void KeyboardController::setModifierState(const QString& id, ModifierState state) {

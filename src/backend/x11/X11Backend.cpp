@@ -321,13 +321,13 @@ X11Backend::Mapping X11Backend::resolveKey(const KeyAction& key) const {
 
         if (letter && !hasSecondary) {
             // Letter key: Caps affects letters only; Shift XOR Caps determines case (Shift+Caps -> lowercase)
-            const bool upper = (m_shiftActive != m_capsLockActive);
+            const bool upper = (shiftActive() != capsLockActive());
             QChar c = key.label.at(0);
             c = upper ? c.toUpper() : c.toLower();
             toType = QString(c);
         } else if (hasSecondary) {
             // Two-symbol key (digits/punct). Shift selects secondary; Caps does NOT affect letters-only rule here.
-            toType = m_shiftActive ? key.secondaryLabel : base;
+            toType = shiftActive() ? key.secondaryLabel : base;
             if (toType.isEmpty()) toType = base;
         } else {
             // Other char (e.g. space)
@@ -432,7 +432,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
 
     // Sticky/locked modifiers: press right before the next key press (per-key bracketing).
     // This avoids holding modifiers while armed (crash safety) and provides Shift for this key.
-    if (m_shiftActive && !m_shiftPhysDown) {
+    if (shiftActive() && !m_shiftPhysDown) {
         const unsigned long shiftKs = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
         m_shiftBracketKeycode = keysymToKeycode(shiftKs);
         if (m_shiftBracketKeycode != 0) {
@@ -445,7 +445,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             }
         }
     }
-    if (m_ctrlActive && !m_ctrlPhysDown) {
+    if (ctrlActive() && !m_ctrlPhysDown) {
         const unsigned long ctrlKs = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
         m_ctrlBracketKeycode = keysymToKeycode(ctrlKs);
         if (m_ctrlBracketKeycode != 0) {
@@ -458,7 +458,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             }
         }
     }
-    if (m_altActive && !m_altPhysDown) {
+    if (altActive() && !m_altPhysDown) {
         const unsigned long altKs = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
         m_altBracketKeycode = keysymToKeycode(altKs);
         if (m_altBracketKeycode != 0) {
@@ -471,7 +471,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             }
         }
     }
-    if (m_superActive && !m_superPhysDown) {
+    if (superActive() && !m_superPhysDown) {
         const unsigned long superKs = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
         m_superBracketKeycode = keysymToKeycode(superKs);
         if (m_superBracketKeycode != 0) {

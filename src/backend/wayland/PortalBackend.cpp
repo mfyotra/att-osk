@@ -524,12 +524,12 @@ PortalBackend::Mapping PortalBackend::resolveKey(const KeyAction& key) const {
         const bool hasSecondary = !key.secondaryLabel.isEmpty();
         if (letter && !hasSecondary) {
             // Caps affects letters only; Shift+Caps -> lowercase.
-            const bool upper = (m_shiftActive != m_capsLockActive);
+            const bool upper = (shiftActive() != capsLockActive());
             QChar c = base.at(0).isLetter() ? base.at(0) : key.label.at(0);
             c = upper ? c.toUpper() : c.toLower();
             toType = QString(c);
         } else if (hasSecondary) {
-            toType = m_shiftActive ? key.secondaryLabel : base;
+            toType = shiftActive() ? key.secondaryLabel : base;
             if (toType.isEmpty()) toType = base;
         } else {
             toType = base;
@@ -604,23 +604,23 @@ void PortalBackend::applyModifierBracketForPress(const KeyAction& key) {
     // press real Shift_L around it (same bracket path as working sticky Shift).
     // When Caps and Shift are both active, suppress Shift for the letter (lowercase).
     // Caps affects letters only (never digits/punctuation/other keys).
-    bool needShift = m_shiftActive;
+    bool needShift = shiftActive();
     if (isCapsAffectedLetter(key)) {
-        needShift = (m_shiftActive != m_capsLockActive);
+        needShift = (shiftActive() != capsLockActive());
     }
     if (needShift && !m_shiftPhysDown) {
         m_shiftBracketKeysym = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
         if (sendKeysym(m_shiftBracketKeysym, 1u).ok) m_shiftPhysDown = true;
     }
-    if (m_ctrlActive && !m_ctrlPhysDown) {
+    if (ctrlActive() && !m_ctrlPhysDown) {
         m_ctrlBracketKeysym = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
         if (sendKeysym(m_ctrlBracketKeysym, 1u).ok) m_ctrlPhysDown = true;
     }
-    if (m_altActive && !m_altPhysDown) {
+    if (altActive() && !m_altPhysDown) {
         m_altBracketKeysym = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
         if (sendKeysym(m_altBracketKeysym, 1u).ok) m_altPhysDown = true;
     }
-    if (m_superActive && !m_superPhysDown) {
+    if (superActive() && !m_superPhysDown) {
         m_superBracketKeysym = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
         if (sendKeysym(m_superBracketKeysym, 1u).ok) m_superPhysDown = true;
     }
@@ -702,7 +702,7 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, mm.keysym);
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
                 std::fflush(stderr);
             }
         }
@@ -714,7 +714,7 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, XK_Caps_Lock);
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
                 std::fflush(stderr);
             }
         }
@@ -726,7 +726,7 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=unsupported:%s\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
                 std::fflush(stderr);
             }
         }
@@ -737,7 +737,7 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=error:%s\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
                 std::fflush(stderr);
             }
         }
@@ -753,7 +753,7 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
         if (debugBackendEnabled()) {
             std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                         m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym,
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym,
                          r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
             std::fflush(stderr);
         }
@@ -768,7 +768,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, mm.keysym);
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
                 std::fflush(stderr);
             }
         }
@@ -780,7 +780,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
             if (debugBackendEnabled()) {
                 std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
                              key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, XK_Caps_Lock);
+                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
                 std::fflush(stderr);
             }
         }
@@ -803,7 +803,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
     if (debugBackendEnabled()) {
         std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
                      key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                     m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, keysym,
+                     capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, keysym,
                      r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
         std::fflush(stderr);
     }

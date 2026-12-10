@@ -26,11 +26,7 @@ public:
     InjectionResult keyPressed(const KeyAction& key) override;
     InjectionResult keyReleased(const KeyAction& key) override;
 
-    void setShiftActive(bool active) override { m_shiftActive = active; }
-    void setCapsLockActive(bool active) override { m_capsLockActive = active; }
-    void setCtrlActive(bool active) override { m_ctrlActive = active; }
-    void setAltActive(bool active) override { m_altActive = active; }
-    void setSuperActive(bool active) override { m_superActive = active; }
+    void setLogicalState(const osk::layout::LogicalState& state) override { m_logical = state; }
 
     void releaseAllModifiers() override;
     void releaseAll() override;
@@ -92,12 +88,23 @@ private:
 
     BackendCapabilities m_caps;
 
-    // Logical modifier states (latched or locked) as reported by UI/controller.
-    bool m_shiftActive = false;
-    bool m_capsLockActive = false;
-    bool m_ctrlActive = false;
-    bool m_altActive = false;
-    bool m_superActive = false;
+    // Logical modifier/lock state (latched or locked) as reported by UI/controller.
+    osk::layout::LogicalState m_logical;
+    bool shiftActive() const {
+        return osk::layout::hasModifier(m_logical.modifiers, osk::layout::ModifierMask::Shift);
+    }
+    bool capsLockActive() const {
+        return osk::layout::hasLock(m_logical.locks, osk::layout::LockMask::CapsLock);
+    }
+    bool ctrlActive() const {
+        return osk::layout::hasModifier(m_logical.modifiers, osk::layout::ModifierMask::Ctrl);
+    }
+    bool altActive() const {
+        return osk::layout::hasModifier(m_logical.modifiers, osk::layout::ModifierMask::Alt);
+    }
+    bool superActive() const {
+        return osk::layout::hasModifier(m_logical.modifiers, osk::layout::ModifierMask::Super);
+    }
 
     // Physical modifier keys currently injected down by us for bracketing a target key.
     // Bracketing is per-key (press before target press, release after target release) so

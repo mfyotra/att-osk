@@ -31,11 +31,7 @@ public:
     InjectionResult keyPressed(const KeyAction& key) override;
     InjectionResult keyReleased(const KeyAction& key) override;
 
-    void setShiftActive(bool active) override;
-    void setCapsLockActive(bool active) override;
-    void setCtrlActive(bool active) override;
-    void setAltActive(bool active) override;
-    void setSuperActive(bool active) override;
+    void setLogicalState(const osk::layout::LogicalState& state) override;
 
     void releaseAllModifiers() override;
     void releaseAll() override;

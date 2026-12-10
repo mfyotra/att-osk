@@ -687,7 +687,7 @@ void KeyboardWindow::buildUi() {
 
         const bool isModifier = (key.kind == osk::layout::KeyKind::Modifier);
         const bool isLock = (key.kind == osk::layout::KeyKind::Lock);
-        m_controller.registerKey(key.id, isModifier, key.stickyEligible, isLock, key.toggleLock);
+        m_controller.registerKey(key.id, isModifier, key.stickyEligible, isLock, key.toggleLock, key.role);
     }
 }
 
@@ -837,36 +837,14 @@ void KeyboardWindow::updateModeForCurrentScale() {
     }
 }
 
-bool KeyboardWindow::isModifierRoleActive(osk::layout::KeyRole role) const {
-    if (!osk::layout::isModifierRole(role)) return false;
-    using MS = osk::controller::ModifierState;
-    for (const auto& key : m_model.keys) {
-        if (key.role != role) continue;
-        const auto state = m_controller.modifierState(key.id);
-        if (state == MS::Latched || state == MS::Locked) return true;
-    }
-    return false;
-}
-
-bool KeyboardWindow::isLockRoleActive(osk::layout::KeyRole role) const {
-    if (!osk::layout::isLockRole(role)) return false;
-    for (const auto& key : m_model.keys) {
-        if (key.role == role && m_controller.isLockActive(key.id)) return true;
-    }
-    return false;
-}
-
-osk::layout::KeyRole KeyboardWindow::keyRole(const QString& id) const {
-    auto it = m_keyWidgets.constFind(id);
-    return (it != m_keyWidgets.constEnd() && it->key) ? it->key->role : osk::layout::KeyRole::None;
-}
-
 bool KeyboardWindow::isShiftActive() const {
-    return isModifierRoleActive(osk::layout::KeyRole::Shift);
+    return osk::layout::hasModifier(m_controller.logicalState().modifiers,
+                                    osk::layout::ModifierMask::Shift);
 }
 
 bool KeyboardWindow::isCapsActive() const {
-    return isLockRoleActive(osk::layout::KeyRole::CapsLock);
+    return osk::layout::hasLock(m_controller.logicalState().locks,
+                                osk::layout::LockMask::CapsLock);
 }
 
 QString KeyboardWindow::mainSymbolForKey(const osk::layout::LayoutKey& key) const {
@@ -948,9 +926,9 @@ void KeyboardWindow::setShiftActiveForTest(bool latched) {
             break;
         }
     }
-    if (shiftId.isEmpty()) shiftId = QStringLiteral("lshift");
+    if (shiftId.isEmpty()) return;
 
-    m_controller.registerKey(shiftId, true, true, false, false);
+    m_controller.registerKey(shiftId, true, true, false, false, osk::layout::KeyRole::Shift);
     auto state = m_controller.modifierState(shiftId);
     using MS = osk::controller::ModifierState;
     if (latched) {
@@ -993,11 +971,7 @@ osk::backend::KeyAction KeyboardWindow::makeKeyAction(const osk::layout::LayoutK
 
 void KeyboardWindow::syncBackendModifierState() {
     if (!m_backend) return;
-    m_backend->setShiftActive(isModifierRoleActive(osk::layout::KeyRole::Shift));
-    m_backend->setCapsLockActive(isLockRoleActive(osk::layout::KeyRole::CapsLock));
-    m_backend->setCtrlActive(isModifierRoleActive(osk::layout::KeyRole::Ctrl));
-    m_backend->setAltActive(isModifierRoleActive(osk::layout::KeyRole::Alt));
-    m_backend->setSuperActive(isModifierRoleActive(osk::layout::KeyRole::Super));
+    m_backend->setLogicalState(m_controller.logicalState());
 }
 
 void KeyboardWindow::setStatusText(const QString& text, bool transient) {
@@ -1407,32 +1381,9 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
     // brackets them around subsequent target keys (and logs "NO XTest tap").
     bool skipLockToggle = false;
     if (m_backend && m_backend->capabilities().canInject) {
-        // Effective states if this press toggles a sticky modifier/lock (controller applies on press)
-        using MS = osk::controller::ModifierState;
-        auto effMod = [&](osk::layout::KeyRole role) {
-            bool active = isModifierRoleActive(role);
-            if (key.kind == osk::layout::KeyKind::Modifier && key.stickyEligible && key.role == role) {
-                const auto cur = m_controller.modifierState(id);
-                active = (cur != MS::Off); // Off->Latched(active), Latched->Locked(active), Locked->Off
-            }
-            return active;
-        };
-
-        bool effShift = effMod(osk::layout::KeyRole::Shift);
-        bool effCtrl = effMod(osk::layout::KeyRole::Ctrl);
-        bool effAlt = effMod(osk::layout::KeyRole::Alt);
-        bool effSuper = effMod(osk::layout::KeyRole::Super);
-        bool effCaps = isCapsActive();
-        if (key.kind == osk::layout::KeyKind::Lock && key.toggleLock
-            && key.role == osk::layout::KeyRole::CapsLock) {
-            effCaps = !m_controller.isLockActive(id);
-        }
-
-        m_backend->setShiftActive(effShift);
-        m_backend->setCtrlActive(effCtrl);
-        m_backend->setAltActive(effAlt);
-        m_backend->setSuperActive(effSuper);
-        m_backend->setCapsLockActive(effCaps);
+        // Effective state for this press: the controller owns the logical masks, including the
+        // pressed key's own role change. The backend never sees key ids.
+        m_backend->setLogicalState(m_controller.effectiveState(key.id));
 
         const auto action = makeKeyAction(key);
         const auto res = m_backend->keyPressed(action);
@@ -1513,7 +1464,7 @@ void KeyboardWindow::onControllerKeyStateChanged(const QString& id) {
 void KeyboardWindow::onControllerModifierStateChanged(const QString& id, int /*state*/) {
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->widget) it->widget->update();
-    if (osk::layout::isModifierRole(keyRole(id))) {
+    if (osk::layout::isModifierRole(m_controller.roleOf(id))) {
         syncBackendModifierState();
         updateAllKeyLabelsAndVisuals();
     }
@@ -1522,7 +1473,7 @@ void KeyboardWindow::onControllerModifierStateChanged(const QString& id, int /*s
 void KeyboardWindow::onControllerLockStateChanged(const QString& id, bool /*active*/) {
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->widget) it->widget->update();
-    if (keyRole(id) == osk::layout::KeyRole::CapsLock) {
+    if (m_controller.roleOf(id) == osk::layout::KeyRole::CapsLock) {
         syncBackendModifierState();
         updateAllKeyLabelsAndVisuals();
     }

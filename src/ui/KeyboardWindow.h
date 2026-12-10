@@ -129,9 +129,6 @@ private:
 
     bool isShiftActive() const;
     bool isCapsActive() const;
-    bool isModifierRoleActive(osk::layout::KeyRole role) const;
-    bool isLockRoleActive(osk::layout::KeyRole role) const;
-    osk::layout::KeyRole keyRole(const QString& id) const;
 
     // Label helpers per current visual rules
     QString mainSymbolForKey(const osk::layout::LayoutKey& key) const;      // unshifted symbol

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "layout/KeyRole.h"
+
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -19,7 +21,8 @@ class KeyboardController : public QObject {
 public:
     explicit KeyboardController(QObject* parent = nullptr);
 
-    void registerKey(const QString& id, bool isModifier, bool stickyEligible, bool isLock, bool toggleLock);
+    void registerKey(const QString& id, bool isModifier, bool stickyEligible, bool isLock,
+                     bool toggleLock, osk::layout::KeyRole role = osk::layout::KeyRole::None);
 
     void onKeyPressed(const QString& id, bool skipLockToggle = false);
     void onKeyReleased(const QString& id);
@@ -27,6 +30,15 @@ public:
     bool isPressed(const QString& id) const;
     ModifierState modifierState(const QString& id) const;
     bool isLockActive(const QString& id) const;
+    osk::layout::KeyRole roleOf(const QString& id) const;
+
+    // State aggregated by role, so nobody outside the controller has to know key ids.
+    osk::layout::LogicalState logicalState() const;
+
+    // Logical state to apply while `pressedId` is being pressed. The pressed key's own role is
+    // evaluated the way the UI always did: a sticky modifier counts as active while it is not
+    // Off, and a toggle lock counts as active in the state it is about to switch to.
+    osk::layout::LogicalState effectiveState(const QString& pressedId) const;
 
     // Update a lock indicator from a platform state (no synthetic key press).
     void setLockActive(const QString& id, bool active);
@@ -45,6 +57,7 @@ private:
         bool stickyEligible = false;
         bool isLock = false;
         bool toggleLock = false;
+        osk::layout::KeyRole role = osk::layout::KeyRole::None;
     };
 
     QHash<QString, KeyInfo> m_keyInfo;

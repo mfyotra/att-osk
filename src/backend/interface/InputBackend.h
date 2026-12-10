@@ -1,5 +1,7 @@
 #pragma once
 
+#include "layout/KeyRole.h"
+
 #include <QString>
 #include <QStringList>
 #include <cstdint>
@@ -47,15 +49,11 @@ public:
     virtual InjectionResult keyPressed(const KeyAction& key) = 0;
     virtual InjectionResult keyReleased(const KeyAction& key) = 0;
 
-    // Notify backend of modifier/lock logical state if needed (optional).
-    // For sticky modifiers (Shift/Ctrl/Alt/Super), "active" means latched or locked in the UI:
-    // backend must not inject an immediate tap on modifier-key click and should apply the modifier
-    // around subsequent injected keys as appropriate (per-key bracketing), without holding while armed.
-    virtual void setShiftActive(bool active) { (void)active; }
-    virtual void setCapsLockActive(bool active) { (void)active; }
-    virtual void setCtrlActive(bool active) { (void)active; }
-    virtual void setAltActive(bool active) { (void)active; }
-    virtual void setSuperActive(bool active) { (void)active; }
+    // Logical modifier/lock state owned by the controller and passed by value. For modifiers,
+    // "active" means latched or locked: the backend must not inject an immediate tap on a
+    // modifier-key click and should apply the modifier around subsequent injected keys as
+    // appropriate (per-key bracketing), without holding while armed.
+    virtual void setLogicalState(const osk::layout::LogicalState& state) { (void)state; }
 
     // Safety net: release any modifier keys the backend currently holds/injected (e.g. on exit).
     virtual void releaseAllModifiers() {}

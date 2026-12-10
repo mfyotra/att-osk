@@ -160,16 +160,6 @@ bool LayoutKey::isLetterKey() const {
     return c.isLetter() && c.unicode() >= 'A' && c.unicode() <= 'Z';
 }
 
-bool isModifierRole(KeyRole role) {
-    return role == KeyRole::Shift || role == KeyRole::Ctrl
-        || role == KeyRole::Alt || role == KeyRole::Super;
-}
-
-bool isLockRole(KeyRole role) {
-    return role == KeyRole::CapsLock || role == KeyRole::ScrollLock
-        || role == KeyRole::NumLock;
-}
-
 std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QString* errorOut) {
     auto fail = [&](const QString& msg) -> std::optional<LayoutModel> {
         if (errorOut) *errorOut = msg;

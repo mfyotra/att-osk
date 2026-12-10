@@ -1,5 +1,7 @@
 #pragma once
 
+#include "layout/KeyRole.h"
+
 #include <QString>
 #include <QVector>
 #include <optional>
@@ -13,23 +15,6 @@ enum class KeyKind {
     Action,
     Navigation
 };
-
-// Logical role of a modifier/lock key. Side and keysym come from the key's `action`
-// (for example role Alt + action Alt_R). Optional in layout data; when absent it is
-// derived from the shipped ids so existing layouts keep working.
-enum class KeyRole {
-    None,
-    Shift,
-    Ctrl,
-    Alt,
-    Super,
-    CapsLock,
-    ScrollLock,
-    NumLock
-};
-
-bool isModifierRole(KeyRole role);
-bool isLockRole(KeyRole role);
 
 struct LayoutMeta {
     QString name;

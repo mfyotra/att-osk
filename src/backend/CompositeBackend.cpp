@@ -264,25 +264,11 @@ InjectionResult CompositeBackend::keyReleased(const KeyAction& key) {
     return InjectionResult{true, false, QString()};
 }
 
-void CompositeBackend::setShiftActive(bool active) {
-    if (x11If()) x11If()->setShiftActive(active);
-    if (m_portal) m_portal->setShiftActive(active);
-}
-void CompositeBackend::setCapsLockActive(bool active) {
-    if (x11If()) x11If()->setCapsLockActive(active);
-    if (m_portal) m_portal->setCapsLockActive(active);
-}
-void CompositeBackend::setCtrlActive(bool active) {
-    if (x11If()) x11If()->setCtrlActive(active);
-    if (m_portal) m_portal->setCtrlActive(active);
-}
-void CompositeBackend::setAltActive(bool active) {
-    if (x11If()) x11If()->setAltActive(active);
-    if (m_portal) m_portal->setAltActive(active);
-}
-void CompositeBackend::setSuperActive(bool active) {
-    if (x11If()) x11If()->setSuperActive(active);
-    if (m_portal) m_portal->setSuperActive(active);
+void CompositeBackend::setLogicalState(const osk::layout::LogicalState& state) {
+    // Both backends may act between presses, so keep both in sync; the release router uses
+    // the recorded press binding, not the active mode.
+    if (x11If()) x11If()->setLogicalState(state);
+    if (m_portal) m_portal->setLogicalState(state);
 }
 
 void CompositeBackend::releaseAllModifiers() {

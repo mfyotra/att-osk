@@ -27,3 +27,10 @@ add_executable(test_backend
 target_include_directories(test_backend PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(test_backend PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME backend COMMAND test_backend)
+
+add_executable(test_controller
+    test_controller.cpp
+)
+target_include_directories(test_controller PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_controller PRIVATE Qt6::Core Qt6::Test osk_controller)
+add_test(NAME controller COMMAND test_controller)
