@@ -1612,19 +1612,15 @@ void KeyboardWindow::handleKeyRelease(const QString& id) {
         }
     }
 
-    // Injection on release (key up). Backend brackets sticky modifiers around the target key
-    // (press before target press, release after target release) and releases bracket on target release.
-    if (it != m_keyWidgets.end() && it->key && m_backend && m_backend->capabilities().canInject) {
+    // Injection on release (key up). Do not gate this on the backend's current capability:
+    // the backend that handled the press owns the held key. CompositeBackend routes via
+    // PressBinding and the X11/portal backends ignore releases for keys they never pressed,
+    // so an orphan release is harmless. Dropping the event here would leave the key held down
+    // if permission disappeared between press and release.
+    if (it != m_keyWidgets.end() && it->key && m_backend) {
         syncBackendModifierState();
         const auto action = makeKeyAction(*it->key);
         m_backend->keyReleased(action);
-    } else if (it != m_keyWidgets.end() && it->key) {
-        if (osk::debug::keys()) {
-            const QString why = m_backend ? m_backend->capabilities().statusMessage : QStringLiteral("no-backend");
-            std::fprintf(stderr, "keyclick dropped key=%s phase=release reason=backend-not-injecting status=\"%s\"\n",
-                         id.toUtf8().constData(), why.toUtf8().constData());
-            std::fflush(stderr);
-        }
     }
 
     m_controller.onKeyReleased(id);
