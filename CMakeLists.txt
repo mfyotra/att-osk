@@ -37,6 +37,14 @@ if(OSK_WITH_X11)
   pkg_check_modules(XTST REQUIRED IMPORTED_TARGET xtst)
 endif()
 
+# Platform-neutral QObject events shared by backends and the UI.
+add_library(osk_backend_interface
+    src/backend/interface/BackendEvents.cpp
+    src/backend/interface/BackendEvents.h
+)
+target_include_directories(osk_backend_interface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(osk_backend_interface PUBLIC Qt6::Core)
+
 add_library(osk_layout
     src/layout/LayoutModel.cpp
     src/layout/KeySymbols.cpp
@@ -79,6 +87,7 @@ target_include_directories(osk_backend_portal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(osk_backend_portal PUBLIC
     Qt6::Core
     Qt6::DBus
+    osk_backend_interface
     osk_layout
     osk_settings
 )
@@ -93,7 +102,7 @@ add_library(osk_ui
 target_include_directories(osk_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(osk_ui PUBLIC
     Qt6::Core Qt6::Gui Qt6::Widgets
-    osk_layout osk_controller osk_settings
+    osk_backend_interface osk_layout osk_controller osk_settings
 )
 if(OSK_WITH_LAYERSHELL AND TARGET LayerShellQt::Interface)
   target_link_libraries(osk_ui PRIVATE LayerShellQt::Interface)

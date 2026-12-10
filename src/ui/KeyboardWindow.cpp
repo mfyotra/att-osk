@@ -1,5 +1,6 @@
 #include "ui/KeyboardWindow.h"
 
+#include "backend/interface/BackendEvents.h"
 #include "util/Debug.h"
 
 #include <QEvent>
@@ -139,15 +140,13 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     }
     updateRetryAffordance();
 
-    // Dynamic status updates from backend (e.g. composite/portal state changes), if provided as QObject.
-    if (m_backend) {
-        if (auto* obj = dynamic_cast<QObject*>(m_backend.get())) {
-            // Connect by name to avoid backend-specific headers in UI (keeps UI free of X11/Wayland/DBus headers).
-            QObject::connect(obj, SIGNAL(backendStatusChanged(QString)),
-                             this, SLOT(onBackendStatusChanged(QString)));
-            QObject::connect(obj, SIGNAL(lockStatesChanged()),
-                             this, SLOT(onBackendLockStatesChanged()));
-        }
+    // Status and lock updates from a backend that can report them. The neutral
+    // BackendEvents base keeps the UI free of X11/Wayland/DBus headers.
+    if (auto* events = dynamic_cast<osk::backend::BackendEvents*>(m_backend.get())) {
+        connect(events, &osk::backend::BackendEvents::backendStatusChanged,
+                this, &KeyboardWindow::onBackendStatusChanged);
+        connect(events, &osk::backend::BackendEvents::lockStatesChanged,
+                this, &KeyboardWindow::onBackendLockStatesChanged);
     }
 
     connect(&m_controller, &osk::controller::KeyboardController::keyStateChanged,

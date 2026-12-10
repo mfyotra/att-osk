@@ -329,6 +329,8 @@ void PortalBackend::startStartSession() {
 bool PortalBackend::subscribeRequestResponse(const QString& requestPath) {
     if (requestPath.isEmpty()) return false;
     QDBusConnection bus = QDBusConnection::sessionBus();
+    // D-Bus signals are dynamic (QDBusConnection has no member pointer for them), so this
+    // API is string-based by design; the UI-facing backend signals are typed.
     if (requestPath != m_subscribedRequestPath && !m_subscribedRequestPath.isEmpty()) {
         bus.disconnect(kPortalService, m_subscribedRequestPath, kRequestIface,
                        QStringLiteral("Response"), this, SLOT(onRequestResponse(uint,QVariantMap)));

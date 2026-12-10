@@ -16,7 +16,7 @@ namespace osk::backend {
 CompositeBackend::CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
                                    std::shared_ptr<wayland::PortalBackend> portal,
                                    QObject* parent)
-    : QObject(parent), m_x11(std::move(x11)), m_portal(std::move(portal)) {
+    : BackendEvents(parent), m_x11(std::move(x11)), m_portal(std::move(portal)) {
     m_caps.backendName = QStringLiteral("Composite (X11/Wayland portal)");
     if (m_portal) {
         connect(m_portal.get(), &wayland::PortalBackend::stateChanged,

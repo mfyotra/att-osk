@@ -1,9 +1,9 @@
 #pragma once
 
+#include "backend/interface/BackendEvents.h"
 #include "backend/interface/InputBackend.h"
 #include "backend/PressBinding.h"
 
-#include <QObject>
 #include <memory>
 
 namespace osk::backend::x11 { class X11Backend; }
@@ -15,7 +15,7 @@ namespace osk::backend {
 // (auto/x11/wayland; OSK_BACKEND overrides for one run). On Wayland, auto is portal-only:
 // X11 requires an explicit opt-in so the desktop portal permission stays the real gate.
 // On X11, auto uses XTEST. Never injects through both for the same key.
-class CompositeBackend : public QObject, public InputBackend {
+class CompositeBackend : public BackendEvents, public InputBackend {
     Q_OBJECT
 public:
     CompositeBackend(std::shared_ptr<x11::X11Backend> x11,
@@ -47,11 +47,6 @@ public:
 
     // Start background portal authorization flow if applicable (Wayland session + mode allows).
     void startAsync();
-
-signals:
-    void backendStatusChanged(const QString& status);
-    // Lock-modifier state changed outside the app (for example a physical Caps Lock press).
-    void lockStatesChanged();
 
 private slots:
     void onPortalStateChanged(const QString& stateText);
