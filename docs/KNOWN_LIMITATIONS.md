@@ -41,8 +41,8 @@ removed in the same place.
 ## Untested
 
 - Plain X11 sessions (no Wayland) and the portal path there.
-- X11 lock-state mirroring: implemented and compiled, but not exercised on a live
-  X11/Xwayland session in this environment. Only the build and the existing tests ran.
+- X11 lock-state mirroring: exercised against a private Xvfb display (XTEST injection and
+  an external lock toggle), but not on a live X11/Xwayland desktop session.
 - Compositors and desktops other than KWin, and other portal implementations.
 - Screen sizes and scaling other than the tested setup, and multi-monitor movement.
 - F1–F12 through the X11 path.

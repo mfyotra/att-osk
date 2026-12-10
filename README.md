@@ -155,6 +155,11 @@ network/telemetry, clipboard, privileged-device and autostart patterns, and a ru
 self-check. On Wayland it fails if the default `auto` mode selects X11 instead of the
 portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 
+`tools/x11-check.sh` runs the opt-in X11 integration tests against a private, authenticated
+Xvfb display (XTEST key injection and Caps Lock mirroring). It needs `xorg-server-xvfb` and
+`xorg-xauth`, never uses your current `DISPLAY`, and removes the server and temporary files
+afterwards.
+
 ## Limitations and threat model (plain)
 
 - att-osk is not a sandbox or a security boundary. It runs with your user privileges.

@@ -62,3 +62,20 @@ add_executable(test_modepolicy
 target_include_directories(test_modepolicy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(test_modepolicy PRIVATE Qt6::Core Qt6::Test osk_backend_interface)
 add_test(NAME modepolicy COMMAND test_modepolicy)
+
+if(OSK_WITH_X11)
+add_executable(test_x11
+    test_x11.cpp
+)
+target_include_directories(test_x11 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_compile_definitions(test_x11 PRIVATE
+    OSK_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../data/layouts"
+)
+target_link_libraries(test_x11 PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test
+    osk_ui osk_layout osk_controller osk_settings
+    osk_backend_portal osk_backend_x11
+)
+# Integration test: opt-in through tools/x11-check.sh so the default ctest stays
+# headless and never needs a display server.
+endif()
