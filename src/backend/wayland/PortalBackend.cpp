@@ -87,27 +87,32 @@ void PortalBackend::updateCaps() {
     switch (m_state) {
     case PortalState::Idle:
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Idle;
         m_caps.statusMessage = QStringLiteral("Portal: idle");
         m_caps.limitations << QStringLiteral("Wayland portal session not requested yet");
         break;
     case PortalState::WaitingPermission:
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::WaitingPermission;
         m_caps.statusMessage = QStringLiteral("Portal: waiting for permission");
         m_caps.limitations << QStringLiteral("Awaiting RemoteDesktop authorization (user consent)");
         break;
     case PortalState::Authorized:
         m_caps.canInject = true;
+        m_caps.status = BackendStatus::Ready;
         m_caps.statusMessage = QStringLiteral("Portal: authorized (RemoteDesktop, NotifyKeyboardKeysym)");
         m_caps.limitations << QStringLiteral("Native Wayland injection via the RemoteDesktop portal; behavior depends on the compositor and target.");
         m_caps.limitations << QStringLiteral("Characters/symbols not representable as supported keysyms are reported unsupported (no remapping).");
         break;
     case PortalState::Denied:
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Denied;
         m_caps.statusMessage = QStringLiteral("Portal: denied");
         m_caps.limitations << QStringLiteral("RemoteDesktop permission denied or cancelled");
         break;
     case PortalState::Unavailable:
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Unavailable;
         m_caps.statusMessage = QStringLiteral("Portal: unavailable");
         m_caps.limitations << QStringLiteral("RemoteDesktop portal/session unavailable on this session");
         break;
@@ -187,6 +192,7 @@ BackendCapabilities PortalBackend::probe() {
     if (m_state == PortalState::Idle) {
         m_caps.limitations.clear();
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Idle;
         m_caps.backendName = QStringLiteral("Wayland portal (RemoteDesktop)");
         m_caps.statusMessage = QStringLiteral("Portal: available (session not started)");
         m_caps.limitations << QStringLiteral("RemoteDesktop interface present; user authorization required");

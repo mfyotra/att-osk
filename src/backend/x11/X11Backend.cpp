@@ -132,6 +132,7 @@ BackendCapabilities X11Backend::probe() {
 
     if (!openDisplay()) {
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Unavailable;
         m_caps.statusMessage = QStringLiteral("Cannot open X11 display (DISPLAY). XTEST injection unavailable.");
         m_caps.limitations << QStringLiteral("No X11 display connection");
         return m_caps;
@@ -144,6 +145,7 @@ BackendCapabilities X11Backend::probe() {
     Bool hasXTest = XTestQueryExtension(m_display, &m_xtestEventBase, &m_xtestErrorBase, &m_xtestMajor, &m_xtestMinor);
     if (!hasXTest) {
         m_caps.canInject = false;
+        m_caps.status = BackendStatus::Unavailable;
         m_caps.statusMessage = QStringLiteral("XTest extension not available on this X server. Injection unavailable.");
         m_caps.limitations << QStringLiteral("XTestQueryExtension returned false");
         return m_caps;
@@ -153,6 +155,7 @@ BackendCapabilities X11Backend::probe() {
     setupLockStateWatch();
 
     m_caps.canInject = true;
+    m_caps.status = BackendStatus::Ready;
     m_caps.statusMessage = QStringLiteral("X11/XTEST ready (XTest %1.%2). Key injection available for X11/Xwayland targets.")
                               .arg(m_xtestMajor).arg(m_xtestMinor);
     m_caps.limitations << QStringLiteral("Active-layout checks use the X11 core keyboard mapping.");

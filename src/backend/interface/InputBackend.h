@@ -10,8 +10,20 @@ namespace osk::layout { struct LayoutKey; }
 
 namespace osk::backend {
 
+// Coarse state behind the human-readable status. The UI switches on this instead of
+// matching substrings in statusMessage, so wording changes cannot alter behavior.
+enum class BackendStatus {
+    Unknown,
+    Idle,
+    WaitingPermission,
+    Ready,
+    Denied,
+    Unavailable
+};
+
 struct BackendCapabilities {
     bool canInject = false;
+    BackendStatus status = BackendStatus::Unknown;
     QString backendName;
     QString statusMessage; // truthful human-readable status/limitations
     QStringList limitations;

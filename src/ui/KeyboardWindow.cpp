@@ -45,18 +45,18 @@ QString withActiveBackend(const QString& text, const QString& activeBackend) {
     return QStringLiteral("%1 — %2").arg(text, activeBackend);
 }
 
-QString friendlyStatusText(const QString& technical, bool canInject, const QString& activeBackend) {
-    const QString t = technical.toLower();
-    if (t.contains(QStringLiteral("waiting")) || t.contains(QStringLiteral("permission"))) {
+QString friendlyStatusText(osk::backend::BackendStatus status, bool canInject, const QString& activeBackend) {
+    using S = osk::backend::BackendStatus;
+    if (status == S::WaitingPermission) {
         return withActiveBackend(QStringLiteral("Waiting for permission…"), activeBackend);
     }
     if (canInject) {
         return withActiveBackend(QStringLiteral("Ready to type"), activeBackend);
     }
-    if (t.contains(QStringLiteral("denied")) || t.contains(QStringLiteral("cancelled"))) {
+    if (status == S::Denied) {
         return withActiveBackend(QStringLiteral("Permission needed to type"), activeBackend);
     }
-    if (t.isEmpty()) {
+    if (status == S::Unknown) {
         return QStringLiteral("Getting ready…");
     }
     return withActiveBackend(QStringLiteral("Can’t type right now"), activeBackend);
@@ -133,7 +133,7 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     // Status shown in plain language.
     if (m_backend) {
         const auto caps = m_backend->capabilities();
-        m_baseStatusText = friendlyStatusText(caps.statusMessage, caps.canInject, caps.backendName);
+        m_baseStatusText = friendlyStatusText(caps.status, caps.canInject, caps.backendName);
     } else {
         m_baseStatusText = QStringLiteral("Can’t type right now");
     }
@@ -1547,13 +1547,10 @@ void KeyboardWindow::ensureVisibleOnScreen() {
 }
 
 void KeyboardWindow::onBackendStatusChanged(const QString& status) {
-    if (m_backend) {
-        const auto caps = m_backend->capabilities();
-        const QString source = status.isEmpty() ? caps.statusMessage : status;
-        setStatusText(friendlyStatusText(source, caps.canInject, caps.backendName), false);
-    } else {
-        setStatusText(friendlyStatusText(status, false, QString()), false);
-    }
+    Q_UNUSED(status);
+    if (!m_backend) return;
+    const auto caps = m_backend->capabilities();
+    setStatusText(friendlyStatusText(caps.status, caps.canInject, caps.backendName), false);
 }
 
 void KeyboardWindow::updateAllKeyLabelsAndVisuals() {

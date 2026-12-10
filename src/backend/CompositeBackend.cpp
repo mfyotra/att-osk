@@ -170,8 +170,31 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     if (ab) {
         const auto ac = ab->capabilities();
         m_caps.canInject = ac.canInject;
+        m_caps.status = ac.status;
     } else {
         m_caps.canInject = false;
+        // No active backend: the portal state is still what the user needs to see (waiting,
+        // denied, unavailable), so map it even though it cannot inject.
+        m_caps.status = BackendStatus::Unavailable;
+        if (m_portal && modeAllowsPortal()) {
+            switch (m_portal->state()) {
+            case wayland::PortalState::Idle:
+                m_caps.status = BackendStatus::Idle;
+                break;
+            case wayland::PortalState::WaitingPermission:
+                m_caps.status = BackendStatus::WaitingPermission;
+                break;
+            case wayland::PortalState::Authorized:
+                m_caps.status = BackendStatus::Ready;
+                break;
+            case wayland::PortalState::Denied:
+                m_caps.status = BackendStatus::Denied;
+                break;
+            case wayland::PortalState::Unavailable:
+                m_caps.status = BackendStatus::Unavailable;
+                break;
+            }
+        }
     }
     m_caps.statusMessage = composeStatus();
 
