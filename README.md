@@ -40,7 +40,7 @@ There is no clipboard or screen-capture code in `src/`.
   `org.freedesktop.portal.RemoteDesktop`, method `NotifyKeyboardKeysym`. It requests the
   keyboard device only (`types=1`); it does not request pointer or touchscreen control.
 - **X11 session:** key events through the X server's XTEST extension
-  (`XTestFakeKeyEvent`) — the same mechanism `xdotool` uses.
+  (`XTestFakeKeyEvent`), the same mechanism `xdotool` uses.
 - **X11 on a Wayland session:** disabled by default. See [X11 opt-in](#x11-opt-in-on-wayland).
 
 It does not read or store the text produced by those key events.
@@ -74,7 +74,7 @@ grant in your desktop's privacy or portal settings as well.
 On KDE Plasma 6.8 (the version tested here), a `--portal-persist` request includes a
 checkbox, "Allow the application to do this without asking next time", because att-osk
 then asks for a persistent grant. Checked, it skips the prompt on later launches;
-unchecked, you are asked again next launch. att-osk cannot change that default — the
+unchecked, you are asked again next launch. att-osk cannot change that default; the
 choice belongs to your desktop. Other portal implementations may word or lay out the
 prompt differently; only KDE has been tested here.
 
@@ -94,18 +94,18 @@ OSK_BACKEND=x11 ./build/att-osk
 
 This path uses XTEST and reaches X11/Xwayland windows only. It does not type into native
 Wayland windows, and it is not gated by the portal. The status line shows
-`Ready to type — X11/XTEST (X11 windows only)`. The Caps and Scroll Lock indicators mirror
+`Ready to type (X11/XTEST, X11 windows only)`. The Caps and Scroll Lock indicators mirror
 the X11 server, including toggles from a physical keyboard.
 
 ## Logs and debugging
 
 Off by default. The program itself creates no log files.
 
-- `OSK_DEBUG_BACKEND=1` — session/backend status. It never prints the portal restore token.
-- `OSK_DEBUG_KEYS=1` — one line per key with a key id and keysym (for example
+- `OSK_DEBUG_BACKEND=1`: session/backend status. It never prints the portal restore token.
+- `OSK_DEBUG_KEYS=1`: one line per key with a key id and keysym (for example
   `keysym=0x61`). This can reveal what you typed, so it is useful only while
   troubleshooting.
-- `OSK_DEBUG_FOCUS=1` — adds the focus state as seen by Qt. No external process is
+- `OSK_DEBUG_FOCUS=1`: adds the focus state as seen by Qt. No external process is
   started.
   It does not read window contents.
 
@@ -155,19 +155,26 @@ network/telemetry, clipboard, privileged-device and autostart patterns, and a ru
 self-check. On Wayland it fails if the default `auto` mode selects X11 instead of the
 portal. Set `CHECK_INJECT=1` to have the script run the injecting self-check.
 
-`tools/x11-check.sh` runs the opt-in X11 integration tests against a private, authenticated
-Xvfb display (XTEST key injection and Caps Lock mirroring). It needs `xorg-server-xvfb` and
-`xorg-xauth`, never uses your current `DISPLAY`, and removes the server and temporary files
-afterwards.
+The automated test suite needs no display server and no extra packages:
 
-`tools/portal-check.sh` runs the portal state-machine tests against a mock
-`org.freedesktop.portal.RemoteDesktop` service inside `dbus-run-session`. No real portal,
-permission prompt, or user input is involved. `tools/install-check.sh` installs to a
-temporary prefix and runs the installed binary from an unrelated directory. Layout fuzzing
-uses `-DOSK_BUILD_FUZZERS=ON` with clang (`fuzz_layout -max_total_time=60`).
+```bash
+ctest --test-dir build --output-on-failure
+```
 
-Real-session checks that no harness can cover (live drag, the real portal prompt, Orca,
-high contrast, extra monitors) are listed in
+Contributor-only harnesses, needed only for the paths a normal run does not exercise:
+
+- `tools/x11-check.sh`: the real X11 backend on a private, authenticated Xvfb display
+  (XTEST key injection, Caps Lock mirroring). Needs `xorg-server-xvfb` and `xorg-xauth`.
+  It never uses your current `DISPLAY` and removes the server afterwards.
+- `tools/portal-check.sh`: the portal state machine against a mock
+  `org.freedesktop.portal.RemoteDesktop` service inside `dbus-run-session`. No real
+  portal, no prompt.
+- `tools/install-check.sh`: installs to a temporary prefix and runs the installed binary
+  from an unrelated directory.
+- Layout fuzzing: `-DOSK_BUILD_FUZZERS=ON` with clang (`fuzz_layout -max_total_time=60`).
+
+Checks that no harness can cover (live dragging, the real portal prompt, a screen reader,
+high contrast themes, extra monitors) are listed in
 [docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md). `tools/drag-capture.sh` captures the
 desktop while you drag and compares frames, so "the keyboard moved" is proven by
 screenshots rather than by application logs.
@@ -224,7 +231,12 @@ for the portal session and config file.
 
 - CachyOS (Arch-based Linux), KDE Plasma 6.8.3, KWin Wayland session.
 - `./tools/check-requirements.sh` passes there.
-- X11 sessions, other compositors, and other screen sizes are untested.
+- Dragging on the layer-shell overlay was verified on that session: the protocol trace
+  shows `zwlr_layer_surface_v1` requests and screenshots confirm the window moves.
+- X11 sessions, other compositors, and other screen sizes are untested. The X11 backend
+  is covered by `tools/x11-check.sh` against a virtual display, not by a real X11 desktop.
+- A screen reader and high contrast themes have not been tested; check the list in
+  [docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md).
 
 ## Design notes
 
