@@ -41,6 +41,8 @@ endif()
 add_library(osk_backend_interface
     src/backend/interface/BackendEvents.cpp
     src/backend/interface/BackendEvents.h
+    src/backend/ModePolicy.cpp
+    src/backend/ModePolicy.h
 )
 target_include_directories(osk_backend_interface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(osk_backend_interface PUBLIC Qt6::Core)

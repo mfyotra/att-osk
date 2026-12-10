@@ -55,3 +55,10 @@ target_link_libraries(test_selfcheck PRIVATE
 )
 add_test(NAME selfcheck COMMAND test_selfcheck)
 set_tests_properties(selfcheck PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_modepolicy
+    test_modepolicy.cpp
+)
+target_include_directories(test_modepolicy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_modepolicy PRIVATE Qt6::Core Qt6::Test osk_backend_interface)
+add_test(NAME modepolicy COMMAND test_modepolicy)

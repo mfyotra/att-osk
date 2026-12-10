@@ -1,4 +1,5 @@
 #include "backend/CompositeBackend.h"
+#include "backend/ModePolicy.h"
 
 #ifdef OSK_WITH_X11
 #include "backend/x11/X11Backend.h"
@@ -36,36 +37,23 @@ CompositeBackend::~CompositeBackend() {
 }
 
 bool CompositeBackend::isWaylandSession() const {
-    const QByteArray st = qgetenv("XDG_SESSION_TYPE");
-    return st == "wayland" || qEnvironmentVariableIsSet("WAYLAND_DISPLAY");
+    return osk::backend::sessionIsWayland();
 }
 
 QString CompositeBackend::modeString() const {
     // Only a one-run override is honoured. There is no persisted backend mode: on Wayland a
     // config edit must not be able to bypass the portal, and on X11 auto already means XTEST.
-    const QString env = QString::fromLocal8Bit(qgetenv("OSK_BACKEND")).trimmed().toLower();
-    if (env == QLatin1String("auto") || env == QLatin1String("x11") || env == QLatin1String("wayland")) {
-        return env;
-    }
-    return QStringLiteral("auto");
+    return osk::backend::backendModeName(osk::backend::backendModeFromEnvironment());
 }
 
 bool CompositeBackend::modeAllowsPortal() const {
-    const QString m = modeString();
-    if (m == QLatin1String("wayland")) return true;
-    // On a Wayland session, auto means portal only. X11 must be an explicit opt-in so the
-    // desktop's portal permission is the real gate for input injection.
-    if (m == QLatin1String("auto")) return isWaylandSession();
-    return false;
+    return osk::backend::portalAllowed(osk::backend::backendModeFromEnvironment(),
+                                       osk::backend::sessionIsWayland());
 }
 
 bool CompositeBackend::modeAllowsX11() const {
-    const QString m = modeString();
-    if (m == QLatin1String("x11")) return true;
-    // On an X11 session there is no portal path, so auto uses X11. On Wayland, auto never
-    // falls back to X11: that would bypass the portal permission prompt.
-    if (m == QLatin1String("auto")) return !isWaylandSession();
-    return false;
+    return osk::backend::x11Allowed(osk::backend::backendModeFromEnvironment(),
+                                    osk::backend::sessionIsWayland());
 }
 
 InputBackend* CompositeBackend::x11If() const {
