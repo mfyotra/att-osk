@@ -5,9 +5,11 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QImage>
+#include <QScreen>
 #include <QTemporaryDir>
 
 #include "layout/LayoutModel.h"
+#include "settings/SettingsManager.h"
 #include "ui/KeyboardWindow.h"
 
 class RenderingTest : public QObject {
@@ -16,6 +18,7 @@ class RenderingTest : public QObject {
 private slots:
     void initTestCase();
     void renderingChecks();
+    void clampsSavedGeometry();
 
 private:
     QTemporaryDir m_configDir;
@@ -262,6 +265,41 @@ void RenderingTest::renderingChecks() {
     // Also verify default is stacked
     setForScale(def, "default-final");
     QVERIFY(!win.isCompactMode());
+}
+
+void RenderingTest::clampsSavedGeometry() {
+    const QString path = layoutPath();
+    QVERIFY2(!path.isEmpty(), "Could not locate classic-tkl.json for geometry test");
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+
+    osk::settings::SettingsManager settings;
+    // A saved position far off-screen and a size larger than the test screen.
+    settings.saveWindowGeometry(QPoint(1000000, 1000000), QSize(2000, 2000));
+
+    osk::ui::KeyboardWindow win(*model, nullptr, &settings);
+    win.show();
+    QVERIFY(win.isVisible());
+    QApplication::processEvents();
+
+    QScreen* screen = win.screen();
+    QVERIFY(screen);
+    const QRect avail = screen->availableGeometry();
+    QVERIFY(!avail.isEmpty());
+
+    // Size is bounded to the screen, then raised to the minimum the layout needs.
+    const QSize expected = win.size().boundedTo(avail.size()).expandedTo(win.minimumSize());
+    QCOMPARE(win.size(), expected);
+
+    // The drag bar stays reachable: the window starts inside the available area.
+    QVERIFY(win.pos().x() >= avail.left());
+    QVERIFY(win.pos().y() >= avail.top());
+    QVERIFY(win.pos().x() < avail.left() + avail.width());
+    QVERIFY(win.pos().y() < avail.top() + avail.height());
+
+    // Leave a sane geometry behind for any later use of the same config root.
+    settings.saveWindowGeometry(QPoint(100, 100), QSize(800, 300));
 }
 
 QTEST_MAIN(RenderingTest)
