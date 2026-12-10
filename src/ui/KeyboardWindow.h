@@ -14,6 +14,7 @@
 
 class QWidget;
 class QEvent;
+class QHideEvent;
 class QResizeEvent;
 class QMoveEvent;
 class QShowEvent;
@@ -75,6 +76,7 @@ protected:
     void moveEvent(QMoveEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;

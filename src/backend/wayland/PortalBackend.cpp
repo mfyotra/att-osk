@@ -444,6 +444,7 @@ if (debugBackendEnabled()) {
     std::fflush(stderr);
 }
     releaseAllModifiers();
+    m_heldTargetKeysyms.clear();
     m_sessionHandle.clear();
     m_phase = Phase::None;
     if (m_state == PortalState::Authorized || m_state == PortalState::WaitingPermission) {
@@ -635,6 +636,17 @@ void PortalBackend::releaseAllModifiers() {
     m_shiftBracketKeysym = m_ctrlBracketKeysym = m_altBracketKeysym = m_superBracketKeysym = 0;
 }
 
+void PortalBackend::releaseAll() {
+    // Release target keys first, then any modifier brackets. Copy and clear before sending so
+    // a re-entrant call cannot release the same key twice.
+    const auto held = m_heldTargetKeysyms;
+    m_heldTargetKeysyms.clear();
+    for (auto it = held.constBegin(); it != held.constEnd(); ++it) {
+        sendKeysym(it.value(), 0u);
+    }
+    releaseAllModifiers();
+}
+
 void PortalBackend::closeSession() {
     if (!m_sessionHandle.isEmpty() && !m_sessionClosedSeen) {
 if (debugBackendEnabled()) {
@@ -652,7 +664,7 @@ if (debugBackendEnabled()) {
 }
 
 void PortalBackend::shutdown() {
-    releaseAllModifiers();
+    releaseAll();
     if (!m_subscribedRequestPath.isEmpty()) {
         QDBusConnection::sessionBus().disconnect(
             kPortalService, m_subscribedRequestPath, kRequestIface,
@@ -717,6 +729,10 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
     }
     applyModifierBracketForPress(key);
     const auto r = sendKeysym(m.keysym, 1u);
+    if (r.ok) {
+        // Bind the matching release to the keysym actually injected.
+        m_heldTargetKeysyms.insert(key.keyId, m.keysym);
+    }
     if (debugBackendEnabled()) {
         if (debugBackendEnabled()) {
             std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
@@ -754,38 +770,26 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
         }
         return InjectionResult{true, false, QString()};
     }
-    const Mapping m = resolveKey(key);
-    if (m.unsupported) {
+    // Release the keysym recorded at press time. Re-resolving here would use the current
+    // modifier/layout state and could send a different key than the one pressed.
+    const auto held = m_heldTargetKeysyms.constFind(key.keyId);
+    if (held == m_heldTargetKeysyms.constEnd()) {
         if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=unsupported:%s\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
-                std::fflush(stderr);
-            }
-        }
-        return InjectionResult{false, true, m.reason};
-    }
-    if (!m.valid) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=error:%s\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
-                std::fflush(stderr);
-            }
-        }
-        return InjectionResult{false, false, m.reason.isEmpty() ? QStringLiteral("Cannot resolve key") : m.reason};
-    }
-    const auto r = sendKeysym(m.keysym, 0u);
-    if (debugBackendEnabled()) {
-        if (debugBackendEnabled()) {
-            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
-                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                         m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, m.keysym,
-                         r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release reply=ok(no-press)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData());
             std::fflush(stderr);
         }
+        return InjectionResult{true, false, QString()};
+    }
+    const int keysym = held.value();
+    m_heldTargetKeysyms.remove(key.keyId);
+    const auto r = sendKeysym(keysym, 0u);
+    if (debugBackendEnabled()) {
+        std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
+                     key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                     m_capsLockActive ? 1 : 0, m_shiftActive ? 1 : 0, keysym,
+                     r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
+        std::fflush(stderr);
     }
     applyModifierBracketForRelease(key);
     return r;

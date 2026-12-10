@@ -2,6 +2,7 @@
 
 #include "backend/interface/InputBackend.h"
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 
@@ -32,6 +33,7 @@ public:
     void setSuperActive(bool active) override { m_superActive = active; }
 
     void releaseAllModifiers() override;
+    void releaseAll() override;
     void shutdown() override;
 
     InjectionResult canProduce(const KeyAction& key) const override;
@@ -107,6 +109,10 @@ private:
     unsigned int m_ctrlBracketKeycode = 0;
     unsigned int m_altBracketKeycode = 0;
     unsigned int m_superBracketKeycode = 0;
+
+    // Target keycodes successfully pressed but not yet released, keyed by layout key id.
+    // The release uses this mapping so a later modifier/layout change cannot alter it.
+    QHash<QString, unsigned int> m_heldTargetKeys;
 };
 
 } // namespace osk::backend::x11

@@ -249,13 +249,19 @@ void CompositeBackend::applyWindowHints(uintptr_t nativeWindowId) {
 InjectionResult CompositeBackend::keyPressed(const KeyAction& key) {
     auto* ab = activeBackend();
     if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
-    return ab->keyPressed(key);
+    const InjectionResult result = ab->keyPressed(key);
+    // Bind the release to the backend that actually handled the press. Failed presses are not
+    // recorded, so their release cannot be injected into a different backend by mistake.
+    if (result.ok) m_presses.record(key, ab);
+    return result;
 }
 
 InjectionResult CompositeBackend::keyReleased(const KeyAction& key) {
-    auto* ab = activeBackend();
-    if (!ab) return InjectionResult{false, false, QStringLiteral("No active injection backend")};
-    return ab->keyReleased(key);
+    InjectionResult result;
+    if (m_presses.release(key.keyId, &result)) return result;
+    // No recorded press (for example a release delivered after releaseAll()): do not send an
+    // orphan release to whatever backend happens to be active now.
+    return InjectionResult{true, false, QString()};
 }
 
 void CompositeBackend::setShiftActive(bool active) {
@@ -285,7 +291,16 @@ void CompositeBackend::releaseAllModifiers() {
     if (x11If()) x11If()->releaseAllModifiers();
 }
 
+void CompositeBackend::releaseAll() {
+    // Every recorded press goes back to the backend that handled it. Then clear any
+    // backend-internal held state that has no router record (safety net).
+    m_presses.releaseAll();
+    if (m_portal) m_portal->releaseAll();
+    if (x11If()) x11If()->releaseAll();
+}
+
 void CompositeBackend::shutdown() {
+    releaseAll();
     if (m_portal) m_portal->shutdown();
     if (x11If()) x11If()->shutdown();
 }

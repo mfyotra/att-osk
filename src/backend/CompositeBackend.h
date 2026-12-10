@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backend/interface/InputBackend.h"
+#include "backend/PressBinding.h"
 
 #include <QObject>
 #include <memory>
@@ -37,6 +38,7 @@ public:
     void setSuperActive(bool active) override;
 
     void releaseAllModifiers() override;
+    void releaseAll() override;
     void shutdown() override;
 
     InjectionResult canProduce(const KeyAction& key) const override;
@@ -76,6 +78,7 @@ private:
     BackendCapabilities m_caps;
     Active m_active = Active::None;
     QString m_lastEmittedStatus;
+    PressBinding m_presses;
 };
 
 } // namespace osk::backend

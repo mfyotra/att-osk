@@ -399,6 +399,11 @@ bool KeyboardWindow::event(QEvent* event) {
                 std::fprintf(stderr, "[att-osk] event=WindowDeactivate activeWindow=%d\n", isActiveWindow() ? 1 : 0);
                 std::fflush(stderr);
             }
+            // The keyboard lost activation while a key may still be held: release it.
+            if (m_backend) m_backend->releaseAll();
+            break;
+        case QEvent::UngrabMouse:
+            if (m_backend) m_backend->releaseAll();
             break;
         case QEvent::FocusIn:
             if (debugKeysEnabled()) {
@@ -587,6 +592,12 @@ void KeyboardWindow::showEvent(QShowEvent* event) {
     // Ensure native window exists, then apply backend/platform hints (e.g. X11 WM hints)
     applyPlatformWindowHints();
     ensureVisibleOnScreen();
+}
+
+void KeyboardWindow::hideEvent(QHideEvent* event) {
+    // A hidden keyboard must not leave target keys held down.
+    if (m_backend) m_backend->releaseAll();
+    QMainWindow::hideEvent(event);
 }
 
 void KeyboardWindow::closeEvent(QCloseEvent* event) {

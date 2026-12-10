@@ -54,8 +54,8 @@ int x11IoErrorHandler(Display*) {
 X11Backend::X11Backend(QObject* parent) : QObject(parent) {}
 
 X11Backend::~X11Backend() {
-    // Safety net: release any modifier keys we may still be holding/injecting.
-    releaseAllModifiers();
+    // Safety net: release any keys we may still be holding/injecting.
+    releaseAll();
     closeDisplay();
 }
 
@@ -515,10 +515,23 @@ void X11Backend::releaseAllModifiers() {
     m_shiftBracketKeycode = m_ctrlBracketKeycode = m_altBracketKeycode = m_superBracketKeycode = 0;
 }
 
+void X11Backend::releaseAll() {
+    // Release target keys first, then any modifier brackets. Copy and clear before injecting
+    // so a re-entrant call cannot release the same key twice.
+    const auto held = m_heldTargetKeys;
+    m_heldTargetKeys.clear();
+    if (m_display) {
+        for (auto it = held.constBegin(); it != held.constEnd(); ++it) {
+            injectKeycodeLogged(it.value(), false, "safety release held target (releaseAll)");
+        }
+    }
+    releaseAllModifiers();
+}
+
 void X11Backend::shutdown() {
     // Clean shutdown: no backend threads/timers/notifiers to stop/join in this implementation.
-    // Release any held modifiers, then close the X11 display/connection.
-    releaseAllModifiers();
+    // Release any held keys, then close the X11 display/connection.
+    releaseAll();
     closeDisplay();
 }
 
@@ -563,6 +576,10 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
     applyModifierBracketForPress(key);
     const QByteArray reason = QStringLiteral("target press id=%1 action=%2").arg(key.keyId, key.action).toUtf8();
     const auto r = injectKeycodeLogged(m.keycode, true, reason.constData());
+    if (r.ok) {
+        // Bind the matching release to the keycode actually injected.
+        m_heldTargetKeys.insert(key.keyId, m.keycode);
+    }
     if (debugKeysEnabled()) {
         std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx keycode=%u reply=%s\n",
                      key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.keycode,
@@ -585,29 +602,25 @@ InjectionResult X11Backend::keyReleased(const KeyAction& key) {
         return InjectionResult{true, false, QString()};
     }
 
-    const Mapping m = resolveKey(key);
-    if (m.unsupported) {
+    // Release the keycode recorded at press time. Re-resolving here would use the current
+    // modifier/layout state and could send a different key than the one pressed.
+    const auto held = m_heldTargetKeys.constFind(key.keyId);
+    if (held == m_heldTargetKeys.constEnd()) {
         if (debugKeysEnabled()) {
-            std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keysym=0x%lx reply=unsupported:%s\n",
-                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.reason.toUtf8().constData());
+            std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release reply=ok(no-press)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData());
             std::fflush(stderr);
         }
-        return InjectionResult{false, true, m.reason};
+        return InjectionResult{true, false, QString()};
     }
-    if (!m.valid) {
-        if (debugKeysEnabled()) {
-            std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keysym=0x%lx reply=error:%s\n",
-                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.reason.toUtf8().constData());
-            std::fflush(stderr);
-        }
-        return InjectionResult{false, false, m.reason.isEmpty() ? QStringLiteral("Cannot resolve key") : m.reason};
-    }
+    const unsigned int keycode = held.value();
+    m_heldTargetKeys.remove(key.keyId);
 
     const QByteArray reason = QStringLiteral("target release id=%1 action=%2").arg(key.keyId, key.action).toUtf8();
-    const auto r = injectKeycodeLogged(m.keycode, false, reason.constData());
+    const auto r = injectKeycodeLogged(keycode, false, reason.constData());
     if (debugKeysEnabled()) {
-        std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keysym=0x%lx keycode=%u reply=%s\n",
-                     key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.keycode,
+        std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keycode=%u reply=%s\n",
+                     key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), keycode,
                      r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
         std::fflush(stderr);
     }

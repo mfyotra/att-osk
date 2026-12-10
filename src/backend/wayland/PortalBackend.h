@@ -6,6 +6,7 @@
 #include <QDBusInterface>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QHash>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -57,6 +58,7 @@ public:
     void setSuperActive(bool active) override { m_superActive = active; }
 
     void releaseAllModifiers() override;
+    void releaseAll() override;
     void shutdown() override;
 
     InjectionResult canProduce(const KeyAction& key) const override;
@@ -121,6 +123,10 @@ private:
     int m_ctrlBracketKeysym = 0;
     int m_altBracketKeysym = 0;
     int m_superBracketKeysym = 0;
+
+    // Target keysyms successfully pressed but not yet released, keyed by layout key id.
+    // The release uses this mapping so later modifier/layout state cannot alter it.
+    QHash<QString, int> m_heldTargetKeysyms;
 
     // Portal session bookkeeping
     enum class Phase { None, CreateSession, SelectDevices, Start, Done };

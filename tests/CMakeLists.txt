@@ -20,3 +20,10 @@ target_compile_definitions(test_rendering PRIVATE
 target_link_libraries(test_rendering PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Test osk_ui osk_layout osk_controller osk_settings)
 add_test(NAME rendering COMMAND test_rendering)
 set_tests_properties(rendering PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_backend
+    test_backend.cpp
+)
+target_include_directories(test_backend PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(test_backend PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME backend COMMAND test_backend)

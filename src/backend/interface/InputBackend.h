@@ -60,6 +60,10 @@ public:
     // Safety net: release any modifier keys the backend currently holds/injected (e.g. on exit).
     virtual void releaseAllModifiers() {}
 
+    // Safety net: release everything the backend currently holds, including target keys that
+    // were pressed and not yet released. Default keeps backends without target tracking safe.
+    virtual void releaseAll() { releaseAllModifiers(); }
+
     // Optional: report a lock state owned by the platform (for example the X11 server).
     // `action` is a semantic lock action such as "Caps_Lock" or "Scroll_Lock". Returns true
     // and writes *active when the backend can answer; false means the UI keeps its own state.
@@ -74,9 +78,9 @@ public:
     virtual bool canRetry() const { return false; }
     virtual void retry() {}
 
-    // Clean shutdown hook (stop/join backend threads if any, release modifiers, close connections).
+    // Clean shutdown hook (stop/join backend threads if any, release held keys, close connections).
     // Default is safe for backends with no extra resources.
-    virtual void shutdown() { releaseAllModifiers(); }
+    virtual void shutdown() { releaseAll(); }
 
     // For reporting: is this character/action producible on the active layout?
     // Returns {ok=true} if producible/handled, {unsupported=true,msg=...} if not on active layout, or {ok=false} if backend can't inject.
