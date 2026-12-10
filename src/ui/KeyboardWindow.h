@@ -170,6 +170,10 @@ private:
     int m_fontPx = 9;
     bool m_compactMode = false;
     bool m_platformHintsApplied = false;
+    // Layer-shell role must be installed before the window is shown; Qt refuses to change the
+    // shell after the xdg surface exists and margins then silently do nothing.
+    bool m_layerShellPrepared = false;
+    void prepareLayerShell();
     QString m_baseStatusText;
     // Drag helpers. On Wayland layer-shell the surface is positioned by margins. Once the surface
     // moves, Qt's reported global pointer position becomes unreliable, so the drag is computed from

@@ -168,7 +168,9 @@ uses `-DOSK_BUILD_FUZZERS=ON` with clang (`fuzz_layout -max_total_time=60`).
 
 Real-session checks that no harness can cover (live drag, the real portal prompt, Orca,
 high contrast, extra monitors) are listed in
-[docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md).
+[docs/MANUAL_CHECKLIST.md](docs/MANUAL_CHECKLIST.md). `tools/drag-capture.sh` captures the
+desktop while you drag and compares frames, so "the keyboard moved" is proven by
+screenshots rather than by application logs.
 
 ## Limitations and threat model (plain)
 
