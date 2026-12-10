@@ -128,44 +128,43 @@ void RenderingTest::renderingChecks() {
     };
     Q_UNUSED(defScale);
 
-    // Find scales outside hysteresis band given discrete font metrics.
-    auto stackedNeedAt = [&](double scale) -> int {
-        const int fontPx = static_cast<int>(std::lround(scale * 0.26));
-        const int fp = std::clamp(fontPx, 9, 18);
-        QFont f; f.setPixelSize(fp); f.setFamily(QStringLiteral("Sans Serif"));
-        QFontMetrics fm(f);
-        return 2 * fm.height() + gap + 2 * pad;
+    // Derive thresholds from the window's own measurement. The test used to re-derive the
+    // font formula with a different family and without the Medium weight, so on some fonts
+    // its "stacked fits" boundary disagreed with the window's and the expectations flipped.
+    auto needAt = [&](double scale) {
+        return static_cast<double>(win.stackedNeedPxForScale(scale)); // 1u key height needed
     };
 
-    double justBelow = minScale;
-    for (double s = minScale; s <= thresh + 10.0; s += 0.25) {
-        const double keyH = s;
-        if (keyH <= stackedNeedAt(s) - hys - 0.5) justBelow = s; // largest compact in range
-    }
-    justBelow = std::max(justBelow, minScale);
-    if (justBelow >= stackedNeedAt(justBelow)) justBelow = minScale;
+    // The window starts non-compact, so at the minimum it is compact only when stacking
+    // cannot fit there at all (the canStack check has no history to fall back on).
+    const bool minCompact = minScale + 0.01 < needAt(minScale);
 
+    // A scale strictly below the hysteresis band is compact regardless of prior state.
+    double justBelow = minScale;
+    bool haveCompact = false;
+    for (double s = minScale; s <= minScale + 60.0; s += 0.25) {
+        if (s <= needAt(s) - hys - 0.5) { justBelow = s; haveCompact = true; }
+    }
+    if (!haveCompact) justBelow = minScale;
+
+    // A scale strictly above the hysteresis band is stacked regardless of prior state.
     double justAbove = std::max(thresh + hys + 1.0, minScale + 6.0);
-    for (double s = minScale; s <= defScale + 30.0; s += 0.25) {
-        const double keyH = s;
-        if (keyH >= stackedNeedAt(s) + hys + 0.5) { justAbove = s; break; }
+    for (double s = minScale; s <= minScale + 120.0; s += 0.25) {
+        if (s >= needAt(s) + hys + 0.5) { justAbove = s; break; }
     }
 
     double def = defScale;
-    if (def < stackedNeedAt(def) + hys + 0.5) {
-        for (double s = std::max(def, justAbove); s <= def + 40.0; s += 0.25) {
-            if (s >= stackedNeedAt(s) + hys + 0.5) { def = s; break; }
-        }
+    for (double s = std::max(def, justAbove); s <= def + 40.0; s += 0.25) {
+        if (s >= needAt(s) + hys + 0.5) { def = s; break; }
     }
     if (def < justAbove) def = justAbove;
 
     struct Shot { QString name; double scale; bool compactExpected; };
-    QVector<Shot> shots = {
-        {"min", minScale, true},
-        {"below", justBelow, true},
-        {"above", justAbove, false},
-        {"default", def, false}
-    };
+    QVector<Shot> shots = {{"min", minScale, minCompact}};
+    if (haveCompact && !(minCompact && qFuzzyCompare(justBelow, minScale)))
+        shots.push_back({"below", justBelow, true});
+    shots.push_back({"above", justAbove, false});
+    shots.push_back({"default", def, false});
 
     QDir outDir(QDir(QCoreApplication::applicationDirPath()).filePath("../screenshots"));
     if (!outDir.exists()) outDir.mkpath(QStringLiteral("."));
@@ -263,8 +262,14 @@ void RenderingTest::renderingChecks() {
 
     // Mode switch at expected size: force history for determinism, then verify.
     setForScale(def, "prep-stacked");
-    setForScale(justBelow, "below-final");
-    QVERIFY(win.isCompactMode());
+    if (haveCompact) {
+        setForScale(justBelow, "below-final");
+        QVERIFY(win.isCompactMode());
+    } else if (!minCompact) {
+        qInfo("no compact scale at or above the minimum; compact mode is unreachable here");
+    } else {
+        qInfo("compact mode is only exercised at the minimum size for this font");
+    }
     setForScale(minScale, "prep-compact");
     setForScale(justAbove, "above-final");
     QVERIFY(!win.isCompactMode());

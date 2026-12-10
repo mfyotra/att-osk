@@ -61,6 +61,10 @@ public:
     int globalFontPixelSize() const { return m_fontPx; }
     QFont globalFont() const;
 
+    // Height a 1u key needs for stacked labels at this scale, using the window's own font.
+    // Exposed so tests derive their expectations from the same measurement the window uses.
+    int stackedNeedPxForScale(double scale) const;
+
     KeyRect keyRect(const QString& id) const;
     QStringList currentDisplayLines(const QString& id) const;
     void setShiftActiveForTest(bool latched); // for deterministic visual/logic tests
@@ -122,6 +126,7 @@ private:
     void setStatusText(const QString& text, bool transient = false);
 
     int fontPixelSizeForScale(double scale) const;
+    QFont fontForPixelSize(int px) const;
     bool stackedFitsAtScale(double scale) const;
     bool compactFitsAtScale(double scale, int fontPx) const;
 

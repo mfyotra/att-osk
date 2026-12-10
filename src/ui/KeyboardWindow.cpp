@@ -327,11 +327,18 @@ int KeyboardWindow::fontPixelSizeForScale(double scale) const {
     return px;
 }
 
-QFont KeyboardWindow::globalFont() const {
+QFont KeyboardWindow::fontForPixelSize(int px) const {
+    // The single font used to draw labels and to measure the stacking/compact thresholds.
+    // Measured and drawn text must use the same family and weight, or the thresholds drift
+    // from the rendering and the mode can disagree with what actually fits.
     QFont f = font();
-    f.setPixelSize(m_fontPx);
+    f.setPixelSize(px);
     f.setWeight(QFont::Medium);
     return f;
+}
+
+QFont KeyboardWindow::globalFont() const {
+    return fontForPixelSize(m_fontPx);
 }
 
 int KeyboardWindow::lineHeightPx() const {
@@ -339,23 +346,20 @@ int KeyboardWindow::lineHeightPx() const {
     return fm.height();
 }
 
+int KeyboardWindow::stackedNeedPxForScale(double scale) const {
+    // Height a 1u key needs for two lines with the gap and padding, at this scale's font.
+    QFontMetrics fm(fontForPixelSize(fontPixelSizeForScale(scale)));
+    return 2 * fm.height() + kLineGapPx + 2 * kKeyPaddingPx;
+}
+
 bool KeyboardWindow::stackedFitsAtScale(double scale) const {
-    // Need to fit two lines with gap and padding in a 1u key height at this scale (using global font for scale)
-    const int fontPx = fontPixelSizeForScale(scale);
-    QFont f = font();
-    f.setPixelSize(fontPx);
-    QFontMetrics fm(f);
-    const int lh = fm.height();
-    const int needed = 2 * lh + kLineGapPx + 2 * kKeyPaddingPx;
     const int keyH = static_cast<int>(std::floor(1.0 * scale)); // 1u key
-    return keyH >= needed;
+    return keyH >= stackedNeedPxForScale(scale);
 }
 
 bool KeyboardWindow::compactFitsAtScale(double scale, int fontPx) const {
     // In compact mode each key shows a single centered line at the global font size.
-    QFont f = font();
-    f.setPixelSize(fontPx);
-    QFontMetrics fm(f);
+    QFontMetrics fm(fontForPixelSize(fontPx));
     const int lh = fm.height();
 
     for (const auto& key : m_model.keys) {
@@ -983,8 +987,7 @@ void KeyboardWindow::updateModeForCurrentScale() {
     // Compact when keys are too short to fit two lines at the global font size:
     // need = 2*lineHeight + gap + 2*padding. Hysteresis avoids flipping while dragging.
     const double keyH = 1.0 * m_scale;
-    const int needStacked = 2 * lineHeightPx() + kLineGapPx + 2 * kKeyPaddingPx;
-    const double need = static_cast<double>(needStacked);
+    const double need = static_cast<double>(stackedNeedPxForScale(m_scale));
     const double hys = static_cast<double>(kHysteresisPx);
     const bool canStack = keyH + 0.01 >= need;
 
