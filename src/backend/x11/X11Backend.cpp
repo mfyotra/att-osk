@@ -1,5 +1,6 @@
 #include "backend/x11/X11Backend.h"
 #include "layout/KeySymbols.h"
+#include "util/Debug.h"
 
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -17,11 +18,6 @@
 namespace osk::backend::x11 {
 
 namespace {
-
-bool debugKeysEnabled() {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1;
-    return enabled;
-}
 
 unsigned long keysymForAction(const QString& action) {
     return static_cast<unsigned long>(osk::layout::keysymForAction(action));
@@ -169,7 +165,7 @@ BackendCapabilities X11Backend::probe() {
     const unsigned int ctrlL = keysymToKeycode(XK_Control_L);
     const unsigned int altL = keysymToKeycode(XK_Alt_L);
     const unsigned int superL = keysymToKeycode(XK_Super_L);
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[X11Backend] probe: Shift_L keycode=%u Shift_R keycode=%u Control_L=%u Alt_L=%u Super_L=%u\n",
                      shiftL, shiftR, ctrlL, altL, superL);
         std::fflush(stderr);
@@ -394,7 +390,7 @@ InjectionResult X11Backend::canProduce(const KeyAction& key) const {
 
 InjectionResult X11Backend::injectKeycodeLogged(unsigned int keycode, bool press, const char* reason) const {
     if (!m_display || !m_caps.canInject) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "[X11Backend] XTestFakeKeyEvent SKIP keycode=%u %s reason=%s (backend not ready)\n",
                          keycode, pressReleaseStr(press), reason ? reason : "");
             std::fflush(stderr);
@@ -402,7 +398,7 @@ InjectionResult X11Backend::injectKeycodeLogged(unsigned int keycode, bool press
         return InjectionResult{false, false, QStringLiteral("X11 backend not ready for injection")};
     }
     if (keycode == 0) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "[X11Backend] XTestFakeKeyEvent SKIP invalid keycode reason=%s\n", reason ? reason : "");
             std::fflush(stderr);
         }
@@ -411,7 +407,7 @@ InjectionResult X11Backend::injectKeycodeLogged(unsigned int keycode, bool press
     // XTestFakeKeyEvent returns 1 on success, 0 on failure. Flush after each call for deterministic ordering.
     const int rc = XTestFakeKeyEvent(m_display, static_cast<unsigned int>(keycode), press ? True : False, CurrentTime);
     XFlush(m_display);
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[X11Backend] XTestFakeKeyEvent keycode=%u %s rc=%d XFlush=1 reason=%s\n",
                      keycode, pressReleaseStr(press), rc, reason ? reason : "");
         std::fflush(stderr);
@@ -439,7 +435,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             auto r = injectKeycodeLogged(m_shiftBracketKeycode, true, "bracket Shift down (before target press)");
             m_shiftPhysDown = r.ok;
         } else {
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[X11Backend] bracket Shift: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
@@ -452,7 +448,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             auto r = injectKeycodeLogged(m_ctrlBracketKeycode, true, "bracket Control down (before target press)");
             m_ctrlPhysDown = r.ok;
         } else {
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[X11Backend] bracket Control: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
@@ -465,7 +461,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             auto r = injectKeycodeLogged(m_altBracketKeycode, true, "bracket Alt down (before target press)");
             m_altPhysDown = r.ok;
         } else {
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[X11Backend] bracket Alt: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
@@ -478,7 +474,7 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
             auto r = injectKeycodeLogged(m_superBracketKeycode, true, "bracket Super down (before target press)");
             m_superPhysDown = r.ok;
         } else {
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[X11Backend] bracket Super: no keycode in active mapping\n");
                 std::fflush(stderr);
             }
@@ -561,7 +557,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
         rememberStickyModifierAction(key.action);
         const Mapping mm = resolveKey(key);
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx reply=ok(no-tap,sticky)\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), mm.keysym);
             std::fprintf(stderr, "[X11Backend] keyPressed id=%s action=%s -> NO XTest tap (sticky modifier handled by UI state/bracketing)\n",
@@ -573,7 +569,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
 
     const Mapping m = resolveKey(key);
     if (m.unsupported) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx reply=unsupported:%s\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.reason.toUtf8().constData());
             std::fprintf(stderr, "[X11Backend] keyPressed id=%s action=%s unsupported: %s\n",
@@ -583,7 +579,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
         return InjectionResult{false, true, m.reason};
     }
     if (!m.valid) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx reply=error:%s\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.reason.toUtf8().constData());
             std::fprintf(stderr, "[X11Backend] keyPressed id=%s action=%s invalid: %s\n",
@@ -601,7 +597,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
         // Bind the matching release to the keycode actually injected.
         m_heldTargetKeys.insert(key.keyId, m.keycode);
     }
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=press keysym=0x%lx keycode=%u reply=%s\n",
                      key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), m.keysym, m.keycode,
                      r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
@@ -613,7 +609,7 @@ InjectionResult X11Backend::keyPressed(const KeyAction& key) {
 InjectionResult X11Backend::keyReleased(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
         const Mapping mm = resolveKey(key);
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keysym=0x%lx reply=ok(no-tap,sticky)\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), mm.keysym);
             std::fprintf(stderr, "[X11Backend] keyReleased id=%s action=%s -> NO XTest tap (sticky modifier handled by UI state/bracketing)\n",
@@ -627,7 +623,7 @@ InjectionResult X11Backend::keyReleased(const KeyAction& key) {
     // modifier/layout state and could send a different key than the one pressed.
     const auto held = m_heldTargetKeys.constFind(key.keyId);
     if (held == m_heldTargetKeys.constEnd()) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release reply=ok(no-press)\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData());
             std::fflush(stderr);
@@ -639,7 +635,7 @@ InjectionResult X11Backend::keyReleased(const KeyAction& key) {
 
     const QByteArray reason = QStringLiteral("target release id=%1 action=%2").arg(key.keyId, key.action).toUtf8();
     const auto r = injectKeycodeLogged(keycode, false, reason.constData());
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "keyevent backend=x11 id=%s action=%s state=release keycode=%u reply=%s\n",
                      key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), keycode,
                      r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));

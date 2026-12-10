@@ -1,5 +1,7 @@
 #include "ui/KeyboardWindow.h"
 
+#include "util/Debug.h"
+
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
@@ -37,11 +39,6 @@
 #include <limits>
 
 namespace {
-
-bool debugKeysEnabled() {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1;
-    return enabled;
-}
 
 QString withActiveBackend(const QString& text, const QString& activeBackend) {
     if (activeBackend.isEmpty() || activeBackend.startsWith(QLatin1String("No active"))) return text;
@@ -388,14 +385,14 @@ bool KeyboardWindow::event(QEvent* event) {
     if (event) {
         switch (event->type()) {
         case QEvent::WindowActivate:
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[att-osk] event=WindowActivate activeWindow=%d\n", isActiveWindow() ? 1 : 0);
                 std::fflush(stderr);
             }
             // Do not fight the compositor here; focus-stealing prevention is handled by window type/hints.
             break;
         case QEvent::WindowDeactivate:
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[att-osk] event=WindowDeactivate activeWindow=%d\n", isActiveWindow() ? 1 : 0);
                 std::fflush(stderr);
             }
@@ -406,13 +403,13 @@ bool KeyboardWindow::event(QEvent* event) {
             if (m_backend) m_backend->releaseAll();
             break;
         case QEvent::FocusIn:
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[att-osk] event=FocusIn\n");
                 std::fflush(stderr);
             }
             break;
         case QEvent::FocusOut:
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[att-osk] event=FocusOut\n");
                 std::fflush(stderr);
             }
@@ -476,7 +473,7 @@ bool KeyboardWindow::applyOverlayTopLeft(const QPoint& target, const char* sourc
                 overlayPresent();
             }
         }
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr,
                          "[att-osk] drag apply source=%s target=%d,%d marginL=%d marginB=%d requested=%d,%d presented=1\n",
                          source, target.x(), target.y(), m_layerMarginLeft, m_layerMarginBottom,
@@ -512,7 +509,7 @@ void KeyboardWindow::beginDrag(const QPoint& globalPos, const QPoint& windowLoca
         m_overlayCommittedTopLeft = overlayTopLeftFromMargins();
         m_overlayRequestedTopLeft = m_overlayCommittedTopLeft;
     }
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[att-osk] drag start grab=%d,%d topLeft=%d,%d marginL=%d marginB=%d overlay=%d\n",
                      windowLocal.x(), windowLocal.y(),
                      m_overlayCommittedTopLeft.x(), m_overlayCommittedTopLeft.y(),
@@ -528,7 +525,7 @@ void KeyboardWindow::continueDrag(const QPoint& globalPos, const QPoint& windowL
         // math correct while the compositor has not applied the previous move yet.
         const QPoint pointerScreen = m_overlayCommittedTopLeft + windowLocal;
         const QPoint target = pointerScreen - m_dragGrabLocal;
-        if (applyOverlayTopLeft(target, "local") && debugKeysEnabled()) {
+        if (applyOverlayTopLeft(target, "local") && osk::debug::keys()) {
             std::fprintf(stderr, "[att-osk] drag live source=local\n");
             std::fflush(stderr);
         }
@@ -539,7 +536,7 @@ void KeyboardWindow::continueDrag(const QPoint& globalPos, const QPoint& windowL
     if (delta.isNull()) return;
     m_dragGlobalPos = globalPos;
     move(pos() + delta);
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[att-osk] drag live source=global\n");
         std::fflush(stderr);
     }
@@ -549,7 +546,7 @@ void KeyboardWindow::finishDrag() {
     if (!m_dragging) return;
     m_dragging = false;
     if (!m_selfCheckMode) m_settings->saveOverlayMargins(m_layerMarginLeft, m_layerMarginBottom);
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[att-osk] drag end marginL=%d marginB=%d overlay=%d\n",
                      m_layerMarginLeft, m_layerMarginBottom, m_overlayActive ? 1 : 0);
         std::fflush(stderr);
@@ -1080,7 +1077,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
         }
     }
     const bool backendReady = m_backend && m_backend->capabilities().canInject;
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[att-osk] selfcheck platform=%s visible=%d activeWindow=%d canInject=%d key=%s inject=%d\n",
                      platform.toUtf8().constData(), visible ? 1 : 0, active ? 1 : 0, backendReady ? 1 : 0,
                      keyId.toUtf8().constData(), inject ? 1 : 0);
@@ -1331,8 +1328,7 @@ bool KeyboardWindow::runSelfCheck(QString* reason, bool inject) {
 }
 
 void KeyboardWindow::logFocusState(const char* when, const QString& keyId) const {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_FOCUS") == 1;
-    if (!enabled) return;
+    if (!osk::debug::focus()) return;
     const QString info = queryActiveWindowInfo();
     std::fprintf(stderr, "focus %s key=%s %s\n", when ? when : "?", keyId.toUtf8().constData(), info.toUtf8().constData());
     std::fflush(stderr);
@@ -1340,14 +1336,14 @@ void KeyboardWindow::logFocusState(const char* when, const QString& keyId) const
 
 void KeyboardWindow::handleKeyPress(const QString& id) {
     logFocusState("before-press", id);
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[KeyboardWindow] mousePress key=%s activeWindow=%d focusWidget=%d\n",
                      id.toUtf8().constData(), isActiveWindow() ? 1 : 0, (QApplication::focusWidget() != nullptr) ? 1 : 0);
         std::fflush(stderr);
     }
     auto it = m_keyWidgets.find(id);
     if (it == m_keyWidgets.end() || !it->key) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyclick dropped key=%s reason=unknown-key\n", id.toUtf8().constData());
             std::fflush(stderr);
         }
@@ -1365,7 +1361,7 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
         }
         return "?";
     };
-    if (debugKeysEnabled()) {
+    if (osk::debug::keys()) {
         std::fprintf(stderr, "[Controller/UI] keyPress id=%s action=%s kind=%d modStateBefore=%s shiftActive=%d caps=%d\n",
                      key.id.toUtf8().constData(), key.action.toUtf8().constData(), static_cast<int>(key.kind),
                      (key.kind == osk::layout::KeyKind::Modifier ? modStateStr(modStateBefore) : "-"),
@@ -1407,7 +1403,7 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
         }
     } else {
         if (key.kind == osk::layout::KeyKind::Lock && key.toggleLock) skipLockToggle = true;
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             const QString why = m_backend ? m_backend->capabilities().statusMessage : QStringLiteral("no-backend");
             std::fprintf(stderr, "keyclick dropped key=%s phase=press reason=backend-not-injecting status=\"%s\"\n",
                          id.toUtf8().constData(), why.toUtf8().constData());
@@ -1422,7 +1418,7 @@ void KeyboardWindow::handleKeyPress(const QString& id) {
 void KeyboardWindow::handleKeyRelease(const QString& id) {
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->key) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             const auto& key = *it->key;
             std::fprintf(stderr, "[Controller/UI] keyRelease id=%s action=%s shiftActive=%d caps=%d\n",
                          key.id.toUtf8().constData(), key.action.toUtf8().constData(),
@@ -1430,7 +1426,7 @@ void KeyboardWindow::handleKeyRelease(const QString& id) {
             std::fflush(stderr);
         }
     } else {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "keyclick dropped key=%s phase=release reason=unknown-key\n", id.toUtf8().constData());
             std::fflush(stderr);
         }
@@ -1443,7 +1439,7 @@ void KeyboardWindow::handleKeyRelease(const QString& id) {
         const auto action = makeKeyAction(*it->key);
         m_backend->keyReleased(action);
     } else if (it != m_keyWidgets.end() && it->key) {
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             const QString why = m_backend ? m_backend->capabilities().statusMessage : QStringLiteral("no-backend");
             std::fprintf(stderr, "keyclick dropped key=%s phase=release reason=backend-not-injecting status=\"%s\"\n",
                          id.toUtf8().constData(), why.toUtf8().constData());

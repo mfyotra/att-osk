@@ -1,5 +1,7 @@
 #include "controller/KeyboardController.h"
 
+#include "util/Debug.h"
+
 #include <QtGlobal>
 
 #include <cstdio>
@@ -16,10 +18,6 @@ const char* modStateName(ModifierState s) {
     return "?";
 }
 
-bool debugKeysEnabled() {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1;
-    return enabled;
-}
 } // namespace
 
 KeyboardController::KeyboardController(QObject* parent) : QObject(parent) {}
@@ -59,7 +57,7 @@ void KeyboardController::onKeyPressed(const QString& id, bool skipLockToggle) {
 
     if (info.isModifier && info.stickyEligible) {
         const ModifierState current = m_modState.value(id, ModifierState::Off);
-        if (debugKeysEnabled()) {
+        if (osk::debug::keys()) {
             std::fprintf(stderr, "[Controller] sticky modifier press id=%s before=%s\n",
                          id.toUtf8().constData(), modStateName(current));
             std::fflush(stderr);
@@ -158,7 +156,7 @@ void KeyboardController::setLockActive(const QString& id, bool active) {
 void KeyboardController::clearLatchedModifiers() {
     for (auto it = m_modState.begin(); it != m_modState.end(); ++it) {
         if (it.value() == ModifierState::Latched) {
-            if (debugKeysEnabled()) {
+            if (osk::debug::keys()) {
                 std::fprintf(stderr, "[Controller] clear latched modifier id=%s (after non-modifier key)\n",
                              it.key().toUtf8().constData());
                 std::fflush(stderr);

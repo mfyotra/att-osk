@@ -28,15 +28,10 @@
 #endif
 #include "backend/wayland/PortalBackend.h"
 #include "backend/CompositeBackend.h"
+#include "util/Debug.h"
 #include "settings/SettingsManager.h"
 
 namespace {
-
-bool debugBackendEnabled() {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_BACKEND") == 1
-        || qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1;
-    return enabled;
-}
 
 QString findLayoutPath() {
     // Search the installed data directory first, then the build-tree data directory. No
@@ -146,7 +141,7 @@ int main(int argc, char* argv[]) {
     }
 
     const QString platform = QGuiApplication::platformName();
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stdout, "att-osk: Qt platform=%s\n", platform.toUtf8().constData());
         std::fflush(stdout);
     }
@@ -202,7 +197,7 @@ int main(int argc, char* argv[]) {
     std::shared_ptr<osk::backend::InputBackend> backend = composite;
 
     const auto caps = backend->probe();
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stdout, "att-osk: backend=%s canInject=%d\n", caps.backendName.toUtf8().constData(), caps.canInject ? 1 : 0);
         std::fprintf(stdout, "att-osk: backend status: %s\n", caps.statusMessage.toUtf8().constData());
         for (const auto& lim : caps.limitations) {

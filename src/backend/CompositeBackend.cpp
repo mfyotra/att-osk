@@ -4,6 +4,7 @@
 #include "backend/x11/X11Backend.h"
 #endif
 #include "backend/wayland/PortalBackend.h"
+#include "util/Debug.h"
 
 #include <QByteArray>
 #include <QtGlobal>
@@ -146,8 +147,7 @@ void CompositeBackend::updateActiveAndStatus(const QString& reason) {
     const bool activeChanged = (m_active != newActive);
     m_active = newActive;
 
-    if (qEnvironmentVariableIntValue("OSK_DEBUG_BACKEND") == 1
-        || qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1) {
+    if (osk::debug::backend()) {
         const char* activeName = m_active == Active::Portal ? "portal"
             : m_active == Active::X11 ? "x11" : "none";
         std::fprintf(stderr, "[att-osk] backend active=%s mode=%s session=%s\n",

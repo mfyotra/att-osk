@@ -2,6 +2,7 @@
 
 #include "layout/KeySymbols.h"
 #include "settings/SettingsManager.h"
+#include "util/Debug.h"
 
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -16,12 +17,6 @@
 namespace osk::backend::wayland {
 
 namespace {
-
-bool debugBackendEnabled() {
-    static const bool enabled = qEnvironmentVariableIntValue("OSK_DEBUG_BACKEND") == 1
-        || qEnvironmentVariableIntValue("OSK_DEBUG_KEYS") == 1;
-    return enabled;
-}
 
 } // namespace
 
@@ -125,7 +120,7 @@ void PortalBackend::setState(PortalState s, const QString& detail) {
     updateCaps();
     QString text = m_caps.statusMessage;
     if (!detail.isEmpty()) text += QStringLiteral(" (%1)").arg(detail);
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stderr, "[PortalBackend] state: %s\n", text.toUtf8().constData());
         std::fflush(stderr);
     }
@@ -152,7 +147,7 @@ void PortalBackend::callSetupAsync(const QString& method, const QVariantList& ar
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, failureDetail](QDBusPendingCallWatcher* w) {
         const QDBusPendingReply<> reply = *w;
         if (reply.isError()) {
-            if (debugBackendEnabled()) {
+            if (osk::debug::backend()) {
                 std::fprintf(stderr, "[PortalBackend] %s error: %s %s\n",
                              failureDetail.toUtf8().constData(),
                              reply.error().name().toUtf8().constData(),
@@ -255,11 +250,11 @@ void PortalBackend::startCreateSession() {
         m_phase = Phase::None;
         return;
     }
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] CALL CreateSession expectedRequest=%s expectedSession=%s\n",
-                 m_expectedRequest.toUtf8().constData(), m_expectedSession.toUtf8().constData());
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] CALL CreateSession expectedRequest=%s expectedSession=%s\n",
+                     m_expectedRequest.toUtf8().constData(), m_expectedSession.toUtf8().constData());
+        std::fflush(stderr);
+    }
     // Async: the reply only reports call acceptance; the real outcome arrives as Request::Response.
     callSetupAsync(QStringLiteral("CreateSession"), QVariantList{opts},
                    QStringLiteral("CreateSession failed"));
@@ -277,12 +272,12 @@ void PortalBackend::startSelectDevices() {
     m_restoreTokenWasProvided = !restore.isEmpty();
     if (!restore.isEmpty()) {
         opts.insert(QStringLiteral("restore_token"), restore);
-        if (debugBackendEnabled()) {
+        if (osk::debug::backend()) {
             std::fprintf(stderr, "[PortalBackend] SelectDevices: using stored restore token\n");
             std::fflush(stderr);
         }
     } else {
-        if (debugBackendEnabled()) {
+        if (osk::debug::backend()) {
             std::fprintf(stderr, "[PortalBackend] SelectDevices: no stored restore_token, persist_mode=%d requested\n", m_persistModeUsed);
             std::fflush(stderr);
         }
@@ -293,7 +288,7 @@ void PortalBackend::startSelectDevices() {
         m_phase = Phase::None;
         return;
     }
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stderr, "[PortalBackend] CALL SelectDevices session=%s types=1 persist_mode=%d expectedRequest=%s\n",
                      m_sessionHandle.toUtf8().constData(), m_persistModeUsed, m_expectedRequest.toUtf8().constData());
         std::fflush(stderr);
@@ -315,11 +310,11 @@ void PortalBackend::startStartSession() {
         m_phase = Phase::None;
         return;
     }
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] CALL Start session=%s expectedRequest=%s (permission prompt may appear)\n",
-                 m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] CALL Start session=%s expectedRequest=%s (permission prompt may appear)\n",
+                     m_sessionHandle.toUtf8().constData(), m_expectedRequest.toUtf8().constData());
+        std::fflush(stderr);
+    }
     callSetupAsync(QStringLiteral("Start"),
                    QVariantList{QVariant::fromValue(QDBusObjectPath(m_sessionHandle)), parentWindow, opts},
                    QStringLiteral("Start failed"));
@@ -334,7 +329,7 @@ bool PortalBackend::subscribeRequestResponse(const QString& requestPath) {
     }
     const bool ok = bus.connect(kPortalService, requestPath, kRequestIface,
                                 QStringLiteral("Response"), this, SLOT(onRequestResponse(uint,QVariantMap)));
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stderr, "[PortalBackend] subscribe Request::Response path=%s result=%s\n",
                      requestPath.toUtf8().constData(), ok ? "ok" : "failed");
         std::fflush(stderr);
@@ -348,19 +343,19 @@ void PortalBackend::subscribeSessionClosed() {
     const bool ok = QDBusConnection::sessionBus().connect(
         kPortalService, m_sessionHandle, kSessionIface, QStringLiteral("Closed"),
         this, SLOT(onSessionClosed(QVariantMap)));
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] subscribe Session::Closed on %s result=%s\n",
-                 m_sessionHandle.toUtf8().constData(), ok ? "ok" : "failed");
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] subscribe Session::Closed on %s result=%s\n",
+                     m_sessionHandle.toUtf8().constData(), ok ? "ok" : "failed");
+        std::fflush(stderr);
+    }
 }
 
 void PortalBackend::onRequestResponse(uint response, const QVariantMap& results) {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] Request::Response response=%u results={%s} phase=%d\n",
-                 response, resultsSummary(results).toUtf8().constData(), int(m_phase));
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] Request::Response response=%u results={%s} phase=%d\n",
+                     response, resultsSummary(results).toUtf8().constData(), int(m_phase));
+        std::fflush(stderr);
+    }
 
     if (response != 0) {
         const bool cancelled = (response == 1);
@@ -404,24 +399,24 @@ if (debugBackendEnabled()) {
         const uint devices = results.value(QStringLiteral("devices")).toUInt();
         const bool hasRestore = results.contains(QStringLiteral("restore_token"));
         const QString restoreToken = results.value(QStringLiteral("restore_token")).toString();
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] Start result devices=%u keyboard=%s restore_token_present=%s restore_token_len=%lld restore_token_provided=%s persist_mode=%d\n",
-                 devices, (devices & kKeyboardDevice) ? "yes" : "no",
-                 hasRestore ? "yes" : "no", static_cast<long long>(restoreToken.size()),
-                 m_restoreTokenWasProvided ? "yes" : "no", m_persistModeUsed);
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] Start result devices=%u keyboard=%s restore_token_present=%s restore_token_len=%lld restore_token_provided=%s persist_mode=%d\n",
+                     devices, (devices & kKeyboardDevice) ? "yes" : "no",
+                     hasRestore ? "yes" : "no", static_cast<long long>(restoreToken.size()),
+                     m_restoreTokenWasProvided ? "yes" : "no", m_persistModeUsed);
+        std::fflush(stderr);
+    }
         if (hasRestore && m_settings && !restoreToken.isEmpty()) {
             m_settings->savePortalRestoreToken(restoreToken);
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] stored restore_token\n");
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] stored restore_token\n");
+        std::fflush(stderr);
+    }
         } else {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] no restore_token stored (dialog likely required each launch on this setup; unverified until retest)\n");
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] no restore_token stored (dialog likely required each launch on this setup; unverified until retest)\n");
+        std::fflush(stderr);
+    }
         }
         if ((devices & kKeyboardDevice) == 0) {
             setState(PortalState::Denied, QStringLiteral("keyboard not granted"));
@@ -439,10 +434,10 @@ if (debugBackendEnabled()) {
 
 void PortalBackend::onSessionClosed(const QVariantMap& details) {
     m_sessionClosedSeen = true;
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] Session::Closed details={%s}\n", resultsSummary(details).toUtf8().constData());
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] Session::Closed details={%s}\n", resultsSummary(details).toUtf8().constData());
+        std::fflush(stderr);
+    }
     releaseAllModifiers();
     m_heldTargetKeysyms.clear();
     m_sessionHandle.clear();
@@ -577,7 +572,7 @@ InjectionResult PortalBackend::canProduce(const KeyAction& key) const {
 
 InjectionResult PortalBackend::sendKeysym(int keysym, uint state) {
     if (m_state != PortalState::Authorized || !m_portal || m_sessionHandle.isEmpty()) {
-        if (debugBackendEnabled()) {
+        if (osk::debug::backend()) {
             std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=error:not-authorized\n",
                          keysym, state);
             std::fflush(stderr);
@@ -589,7 +584,7 @@ InjectionResult PortalBackend::sendKeysym(int keysym, uint state) {
     // one connection, so press/release and bracket ordering are kept.
     m_portal->asyncCall(QStringLiteral("NotifyKeyboardKeysym"),
                         QDBusObjectPath(m_sessionHandle), opts, keysym, state);
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stderr, "[PortalBackend] NotifyKeyboardKeysym keysym=0x%x state=%u reply=queued\n", keysym, state);
         std::fflush(stderr);
     }
@@ -664,10 +659,10 @@ void PortalBackend::releaseAll() {
 
 void PortalBackend::closeSession() {
     if (!m_sessionHandle.isEmpty() && !m_sessionClosedSeen) {
-if (debugBackendEnabled()) {
-    std::fprintf(stderr, "[PortalBackend] CALL Session.Close session=%s\n", m_sessionHandle.toUtf8().constData());
-    std::fflush(stderr);
-}
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "[PortalBackend] CALL Session.Close session=%s\n", m_sessionHandle.toUtf8().constData());
+        std::fflush(stderr);
+    }
         QDBusMessage msg = QDBusMessage::createMethodCall(kPortalService, m_sessionHandle, kSessionIface, QStringLiteral("Close"));
         // Do not block shutdown on the portal; the bus delivers this in order.
         QDBusConnection::sessionBus().asyncCall(msg);
@@ -698,48 +693,40 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
         rememberStickyModifierAction(key.action);
         const Mapping mm = resolveKey(key);
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
+            std::fflush(stderr);
         }
         return InjectionResult{true, false, QString()};
     }
     // Caps Lock is app-internal state only: never send Caps_Lock (0xffe5) to portal.
     if (key.kind == QStringLiteral("lock") && key.action == QStringLiteral("Caps_Lock")) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
+            std::fflush(stderr);
         }
         return InjectionResult{true, false, QString()};
     }
     const Mapping m = resolveKey(key);
     if (m.unsupported) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=unsupported:%s\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=unsupported:%s\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
+            std::fflush(stderr);
         }
         return InjectionResult{false, true, m.reason};
     }
     if (!m.valid) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=error:%s\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=error:%s\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym, m.reason.toUtf8().constData());
+            std::fflush(stderr);
         }
         return InjectionResult{false, false, m.reason.isEmpty() ? QStringLiteral("Cannot resolve key") : m.reason};
     }
@@ -749,14 +736,12 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
         // Bind the matching release to the keysym actually injected.
         m_heldTargetKeysyms.insert(key.keyId, m.keysym);
     }
-    if (debugBackendEnabled()) {
-        if (debugBackendEnabled()) {
-            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
-                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym,
-                         r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
-            std::fflush(stderr);
-        }
+    if (osk::debug::backend()) {
+        std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
+                     key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                     capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, m.keysym,
+                     r.ok ? "ok" : (r.unsupported ? "unsupported" : r.message.toUtf8().constData()));
+        std::fflush(stderr);
     }
     return r;
 }
@@ -764,25 +749,21 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
 InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") && isStickyModifierAction(key.action)) {
         const Mapping mm = resolveKey(key);
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(no-tap,sticky)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, mm.keysym);
+            std::fflush(stderr);
         }
         return InjectionResult{true, false, QString()};
     }
     // Caps Lock is app-internal state only: never send Caps_Lock (0xffe5) to portal.
     if (key.kind == QStringLiteral("lock") && key.action == QStringLiteral("Caps_Lock")) {
-        if (debugBackendEnabled()) {
-            if (debugBackendEnabled()) {
-                std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
-                             key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
-                             capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
-                std::fflush(stderr);
-            }
+        if (osk::debug::backend()) {
+            std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
+                         key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
+                         capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, XK_Caps_Lock);
+            std::fflush(stderr);
         }
         return InjectionResult{true, false, QString()};
     }
@@ -790,7 +771,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
     // modifier/layout state and could send a different key than the one pressed.
     const auto held = m_heldTargetKeysyms.constFind(key.keyId);
     if (held == m_heldTargetKeysyms.constEnd()) {
-        if (debugBackendEnabled()) {
+        if (osk::debug::backend()) {
             std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release reply=ok(no-press)\n",
                          key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData());
             std::fflush(stderr);
@@ -800,7 +781,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
     const int keysym = held.value();
     m_heldTargetKeysyms.remove(key.keyId);
     const auto r = sendKeysym(keysym, 0u);
-    if (debugBackendEnabled()) {
+    if (osk::debug::backend()) {
         std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=%s\n",
                      key.keyId.toUtf8().constData(), key.action.toUtf8().constData(), key.kind.toUtf8().constData(),
                      capsLockActive() ? 1 : 0, shiftActive() ? 1 : 0, keysym,
