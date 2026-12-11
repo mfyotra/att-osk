@@ -433,6 +433,7 @@ void KeyboardWindow::applyWindowHints() {
     setToolTip(tr("Click a key to type into the app you were using."));
 }
 
+#ifdef HAVE_LAYERSHELLQT
 static int oskClampOverlayMargin(int value, int screenSize, int windowSize, int minKeepVisible) {
     // Clamp overlay margin so the window remains partly visible on any screen size.
     // No device-specific sizes: uses actual screen/window measurements only.
@@ -442,6 +443,7 @@ static int oskClampOverlayMargin(int value, int screenSize, int windowSize, int 
     const int maxMargin = std::max(0, screenSize - keepVisible);
     return std::clamp(value, 0, maxMargin);
 }
+#endif
 
 static int oskMinKeepVisible(const QWidget* window, const QWidget* dragBar) {
     // Keep enough of the window visible to grab/drag it back. Derived from actual widget sizes.
