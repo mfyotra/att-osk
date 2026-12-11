@@ -20,6 +20,27 @@ You are free to fork it, change the layout, and adjust it to your own desktop. I
 need maintained, supported accessibility software, use your desktop's built-in
 on-screen keyboard instead.
 
+## Where it fits
+
+Most Linux on-screen keyboards are built for one of two worlds:
+
+- **X11-era desktop tools** (Onboard, xvkbd, matchbox-keyboard, Florence) inject through
+  X11 and predate the Wayland desktop.
+- **Mobile and compositor keyboards** (Squeekboard, Maliit, wvkbd, the GNOME and Plasma
+  built-ins) are input-method components: the compositor decides when and where they
+  appear.
+
+att-osk is neither. It is a desktop window separate from the application you are typing
+into: clicking a key sends that character to the application that had focus before you
+clicked, not to the keyboard window itself. So if the physical keyboard stops working,
+the app you already have open keeps the cursor where it was — in an address bar, a
+search box, a terminal prompt — and you type into it by clicking keys on att-osk.
+
+It has one input path per session type. On X11 it calls XTEST (`XTestFakeKeyEvent`); on
+Wayland it uses the `org.freedesktop.portal.RemoteDesktop` interface and sends keysyms
+with `NotifyKeyboardKeysym`. Because that is a normal D-Bus portal call, it needs no
+root, `/dev/uinput`, libei, compositor patch or background service.
+
 ## What it does on your computer
 
 ### What it reads
