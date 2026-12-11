@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QImage>
+#include <QLabel>
 #include <QScreen>
 #include <QTemporaryDir>
 
@@ -22,6 +23,7 @@ private slots:
     void initTestCase();
     void renderingChecks();
     void clampsSavedGeometry();
+    void stateColorsAndSummary();
     void highContrastPalette();
 
 private:
@@ -342,6 +344,90 @@ struct PaletteGuard {
 };
 
 } // namespace
+
+// Sticky and locked modifiers used to share the palette Highlight colour, so the two states
+// looked identical. They now use distinct accents (amber, dashed border / green, thick
+// border) and the legend bar names the active states in text, which is the fallback that
+// does not depend on colour vision at all.
+void RenderingTest::stateColorsAndSummary() {
+    const QString path = layoutPath();
+    QVERIFY2(!path.isEmpty(), "Could not locate classic-tkl.json for rendering test");
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+
+    osk::ui::KeyboardWindow win(*model);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    QString shiftId;
+    for (const auto& key : model->keys) {
+        if (key.role == osk::layout::KeyRole::Shift) { shiftId = key.id; break; }
+    }
+    QVERIFY(!shiftId.isEmpty());
+
+    QWidget* shiftWidget = nullptr;
+    for (auto* w : win.findChildren<QWidget*>()) {
+        const QVariant keyId = w->property("oskKeyId");
+        if (keyId.isValid() && keyId.toString() == shiftId) { shiftWidget = w; break; }
+    }
+    QVERIFY2(shiftWidget, "shift key widget not found");
+    auto* shiftButton = qobject_cast<QAbstractButton*>(shiftWidget);
+    QVERIFY(shiftButton);
+
+    auto* summary = win.findChild<QLabel*>(QStringLiteral("oskStateSummary"));
+    QVERIFY2(summary, "state summary label not found");
+
+    // Off: nothing latched or locked, so the summary is empty.
+    win.setShiftActiveForTest(false);
+    QVERIFY2(summary->text().isEmpty(),
+             qPrintable(QStringLiteral("summary should be empty, got '%1'").arg(summary->text())));
+
+    const QColor button = win.palette().color(QPalette::Button);
+    const QColor amber(0xE6, 0xA7, 0x00);
+    const QColor green(0x2F, 0x9E, 0x44);
+    auto blend = [](const QColor& from, const QColor& to, qreal amount) {
+        return QColor::fromRgbF(from.redF() * (1.0 - amount) + to.redF() * amount,
+                                from.greenF() * (1.0 - amount) + to.greenF() * amount,
+                                from.blueF() * (1.0 - amount) + to.blueF() * amount);
+    };
+    const QColor latchedFill = blend(button, amber, 0.55);
+    const QColor lockedFill = blend(button, green, 0.55);
+
+    // Sticky: amber fill, and the summary names the state.
+    win.setShiftActiveForTest(true);
+    QApplication::processEvents();
+    QVERIFY2(summary->text().contains(QStringLiteral("Sticky")),
+             qPrintable(QStringLiteral("summary lacks Sticky: '%1'").arg(summary->text())));
+    QVERIFY2(summary->text().contains(QStringLiteral("Shift")),
+             qPrintable(QStringLiteral("summary lacks Shift: '%1'").arg(summary->text())));
+    const QImage latchedImg = shiftWidget->grab().toImage();
+    QVERIFY2(hasColor(latchedImg, latchedFill.rgb(), 12),
+             "sticky key surface is not amber-tinted");
+
+    // Locked: the next press moves the modifier to locked; green, visibly different.
+    shiftButton->click();
+    QApplication::processEvents();
+    QVERIFY2(summary->text().contains(QStringLiteral("Locked")),
+             qPrintable(QStringLiteral("summary lacks Locked: '%1'").arg(summary->text())));
+    const QImage lockedImg = shiftWidget->grab().toImage();
+    QVERIFY2(hasColor(lockedImg, lockedFill.rgb(), 12),
+             "locked key surface is not green-tinted");
+    QVERIFY2(!hasColor(lockedImg, latchedFill.rgb(), 8),
+             "locked key still looks like the sticky key");
+
+    // The text on the tinted surface must stay readable (WCAG AA for body text). The key
+    // picks the better of the two declared text colours by contrast ratio.
+    const qreal textContrast =
+        std::max(contrastRatio(lockedFill, win.palette().color(QPalette::ButtonText)),
+                 contrastRatio(lockedFill, win.palette().color(QPalette::HighlightedText)));
+    QVERIFY2(textContrast >= 4.5,
+             qPrintable(QStringLiteral("locked text contrast %1:1 is below 4.5:1")
+                            .arg(textContrast, 0, 'f', 2)));
+
+    // Back to off so the helper's state does not leak into another test.
+    shiftButton->click();
+}
 
 // The keys and the legend are drawn from the current palette and the text colour is chosen
 // by contrast ratio. A high-contrast palette is the case the docs list as untested, so check

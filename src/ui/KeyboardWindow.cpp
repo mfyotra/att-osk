@@ -93,7 +93,16 @@ struct KeyColors {
     QColor background;
     QColor border;
     QColor text;
+    Qt::PenStyle borderStyle = Qt::SolidLine;
+    qreal borderWidth = 1.0;
 };
+
+// Fixed accents for the two temporary modifier states. They are deliberately not palette
+// colours: on most themes Highlight is one hue, which made sticky and locked modifiers look
+// the same. They are blended into the palette background so the theme still shows through,
+// and the text colour is still chosen by contrast.
+const QColor kStickyAccent(0xE6, 0xA7, 0x00); // amber
+const QColor kLockedAccent(0x2F, 0x9E, 0x44); // green
 
 QColor blendColor(const QColor& from, const QColor& to, qreal amount) {
     return QColor::fromRgbF(from.redF() * (1.0 - amount) + to.redF() * amount,
@@ -145,12 +154,17 @@ KeyColors colorsForKeyState(const QPalette& palette, KeyVisualState state) {
     case KeyVisualState::Normal:
         break;
     case KeyVisualState::Latched:
-        colors.background = blendColor(colors.background, highlight, 0.35);
-        colors.border = highlight;
+        // Sticky: amber fill with a dashed border (temporary, one shot).
+        colors.background = blendColor(colors.background, kStickyAccent, 0.55);
+        colors.border = kStickyAccent;
+        colors.borderStyle = Qt::DashLine;
+        colors.borderWidth = 1.5;
         break;
     case KeyVisualState::Locked:
-        colors.background = blendColor(colors.background, highlight, 0.55);
-        colors.border = highlight;
+        // Locked modifier: green fill with a thick solid border (held down).
+        colors.background = blendColor(colors.background, kLockedAccent, 0.55);
+        colors.border = kLockedAccent;
+        colors.borderWidth = 2.5;
         break;
     case KeyVisualState::LockOn:
         colors.background = highlight;
@@ -166,6 +180,13 @@ KeyColors colorsForKeyState(const QPalette& palette, KeyVisualState state) {
     return colors;
 }
 
+QPen borderPen(const KeyColors& colors) {
+    QPen pen(colors.border);
+    pen.setStyle(colors.borderStyle);
+    pen.setWidthF(colors.borderWidth);
+    return pen;
+}
+
 // Legend swatch that repaints from the current palette instead of a fixed stylesheet.
 class LegendSwatch : public QWidget {
 public:
@@ -177,11 +198,12 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         const KeyColors colors = colorsForKeyState(palette(), m_state);
+        const qreal inset = std::max(0.5, colors.borderWidth / 2.0);
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing, false);
-        painter.setPen(colors.border);
+        painter.setPen(borderPen(colors));
         painter.setBrush(colors.background);
-        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 2.0, 2.0);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(inset, inset, -inset, -inset), 2.0, 2.0);
     }
 
 private:
@@ -293,6 +315,7 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
 
     // Start from the real platform lock state when the backend can report it (X11).
     syncLockStateFromBackend();
+    updateStateSummary();
 
     // Restore persisted position and size (clamped to at least minimum)
     const QPoint defaultPos(100, 100);
@@ -831,6 +854,19 @@ void KeyboardWindow::buildUi() {
     addLegendItem(KeyVisualState::LockOn, tr("Lock key on"));
     addLegendItem(KeyVisualState::Pressed, tr("Pressed"));
     legendLayout->addStretch(1);
+
+    // Live names of the active states, so a color-blind user (or anyone glancing) does not
+    // have to decode the swatches. Empty when nothing is latched or locked.
+    m_stateSummaryLabel = new QLabel(m_legendBar);
+    m_stateSummaryLabel->setObjectName(QStringLiteral("oskStateSummary"));
+    m_stateSummaryLabel->setAccessibleName(tr("Active key states"));
+    QFont summaryFont = m_stateSummaryLabel->font();
+    summaryFont.setPixelSize(10);
+    summaryFont.setWeight(QFont::DemiBold);
+    m_stateSummaryLabel->setFont(summaryFont);
+    m_stateSummaryLabel->setTextInteractionFlags(Qt::NoTextInteraction);
+    m_stateSummaryLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    legendLayout->addWidget(m_stateSummaryLabel);
 
     m_statusLabel = new QLabel(m_legendBar);
     m_statusLabel->setForegroundRole(QPalette::PlaceholderText);
@@ -1724,6 +1760,7 @@ void KeyboardWindow::onControllerLockStateChanged(const QString& id, bool /*acti
     updateKeyAccessibility(id);
     auto it = m_keyWidgets.find(id);
     if (it != m_keyWidgets.end() && it->widget) it->widget->update();
+    updateStateSummary();
     if (m_controller.roleOf(id) == osk::layout::KeyRole::CapsLock) {
         syncBackendModifierState();
         updateAllKeyLabelsAndVisuals();
@@ -1907,7 +1944,49 @@ void KeyboardWindow::onBackendStatusChanged(const QString& status) {
     setStatusText(friendlyStatusText(caps.status, caps.canInject, caps.backendName), false);
 }
 
+void KeyboardWindow::updateStateSummary() {
+    if (!m_stateSummaryLabel) return;
+    using MS = osk::controller::ModifierState;
+
+    const auto roleName = [this](osk::layout::KeyRole role) -> QString {
+        switch (role) {
+        case osk::layout::KeyRole::Shift: return tr("Shift");
+        case osk::layout::KeyRole::Ctrl: return tr("Ctrl");
+        case osk::layout::KeyRole::Alt: return tr("Alt");
+        case osk::layout::KeyRole::Super: return tr("Super");
+        case osk::layout::KeyRole::CapsLock: return tr("Caps");
+        case osk::layout::KeyRole::ScrollLock: return tr("Scroll");
+        case osk::layout::KeyRole::NumLock: return tr("Num");
+        case osk::layout::KeyRole::None: break;
+        }
+        return {};
+    };
+
+    QStringList sticky;
+    QStringList locked;
+    QStringList locks;
+    for (const auto& key : m_model.keys) {
+        const QString name = roleName(key.role);
+        if (name.isEmpty()) continue;
+        if (osk::layout::isModifierRole(key.role)) {
+            const auto state = m_controller.modifierState(key.id);
+            if (state == MS::Off) continue;
+            QStringList& list = (state == MS::Latched) ? sticky : locked;
+            if (!list.contains(name)) list << name;
+        } else if (osk::layout::isLockRole(key.role) && m_controller.isLockActive(key.id)) {
+            if (!locks.contains(name)) locks << name;
+        }
+    }
+
+    QStringList parts;
+    if (!sticky.isEmpty()) parts << tr("Sticky: %1").arg(sticky.join(QStringLiteral(", ")));
+    if (!locked.isEmpty()) parts << tr("Locked: %1").arg(locked.join(QStringLiteral(", ")));
+    if (!locks.isEmpty()) parts << tr("%1 on").arg(locks.join(QStringLiteral(", ")));
+    m_stateSummaryLabel->setText(parts.join(QStringLiteral("  ·  ")));
+}
+
 void KeyboardWindow::updateAllKeyLabelsAndVisuals() {
+    updateStateSummary();
     for (auto it = m_keyWidgets.begin(); it != m_keyWidgets.end(); ++it) {
         if (it->widget) it->widget->update();
         // The controller can reset state without a signal (for example key re-registration),
@@ -1940,8 +2019,9 @@ void KeyboardWindow::paintKey(const QString& id, QWidget* widget) {
     QPainter p(widget);
     p.setRenderHint(QPainter::Antialiasing, false);
 
-    const QRectF r = QRectF(widget->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    p.setPen(colors.border);
+    const qreal inset = std::max(0.5, colors.borderWidth / 2.0);
+    const QRectF r = QRectF(widget->rect()).adjusted(inset, inset, -inset, -inset);
+    p.setPen(borderPen(colors));
     p.setBrush(colors.background);
     p.drawRoundedRect(r, 3.0, 3.0);
 

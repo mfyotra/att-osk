@@ -109,6 +109,7 @@ private:
     void relayoutKeys();
     void updateModeForCurrentScale();
     void updateAllKeyLabelsAndVisuals();
+    void updateStateSummary();
     void handleKeyPress(const QString& id);
     void handleKeyRelease(const QString& id);
     void paintKey(const QString& id, QWidget* widget);
@@ -162,6 +163,7 @@ private:
     QWidget* m_keyArea = nullptr;
     QWidget* m_legendBar = nullptr;
     QLabel* m_statusLabel = nullptr;
+    QLabel* m_stateSummaryLabel = nullptr;
 
     QHash<QString, KeyWidgets> m_keyWidgets;
 

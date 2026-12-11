@@ -79,7 +79,10 @@ att-osk process.
   a real screen reader.
 - High-contrast desktop themes. Keys and the legend are drawn from the current palette
   and text contrast is chosen automatically, but this has been accepted as untested: only
-  the default offscreen palette was exercised.
+  the default offscreen palette was exercised. Sticky and locked modifiers use fixed
+  accents blended into the palette background; in a monochrome high-contrast theme they
+  still read apart because sticky has a dashed border, locked a thick solid one, and the
+  legend bar names the active states in text.
 
 ## Not supported
 
