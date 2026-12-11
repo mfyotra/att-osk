@@ -8,6 +8,9 @@
 #include <QScreen>
 #include <QTemporaryDir>
 
+#include <algorithm>
+#include <cmath>
+
 #include "layout/LayoutModel.h"
 #include "settings/SettingsManager.h"
 #include "ui/KeyboardWindow.h"
@@ -19,6 +22,7 @@ private slots:
     void initTestCase();
     void renderingChecks();
     void clampsSavedGeometry();
+    void highContrastPalette();
 
 private:
     QTemporaryDir m_configDir;
@@ -311,6 +315,104 @@ void RenderingTest::clampsSavedGeometry() {
 
     // Leave a sane geometry behind for any later use of the same config root.
     settings.saveWindowGeometry(QPoint(100, 100), QSize(800, 300));
+}
+
+namespace {
+
+qreal channelLuminance(qreal channel) {
+    return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);
+}
+
+qreal relativeLuminance(const QColor& color) {
+    return 0.2126 * channelLuminance(color.redF())
+         + 0.7152 * channelLuminance(color.greenF())
+         + 0.0722 * channelLuminance(color.blueF());
+}
+
+qreal contrastRatio(const QColor& a, const QColor& b) {
+    const qreal la = relativeLuminance(a);
+    const qreal lb = relativeLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+// Restores the application palette however the test leaves.
+struct PaletteGuard {
+    QPalette saved = QApplication::palette();
+    ~PaletteGuard() { QApplication::setPalette(saved); }
+};
+
+} // namespace
+
+// The keys and the legend are drawn from the current palette and the text colour is chosen
+// by contrast ratio. A high-contrast palette is the case the docs list as untested, so check
+// the outcome: text on a key surface must still reach the WCAG AA body-text ratio (4.5:1)
+// even when the declared ButtonText would be unreadable there.
+void RenderingTest::highContrastPalette() {
+    const QString path = layoutPath();
+    QVERIFY2(!path.isEmpty(), "Could not locate classic-tkl.json for rendering test");
+    QString err;
+    auto model = osk::layout::LayoutModel::loadFromFile(path, &err);
+    QVERIFY2(model.has_value(), qPrintable(QString("Load failed: %1").arg(err)));
+
+    const PaletteGuard guard;
+    const QColor black(0, 0, 0);
+    const QColor unreadable(0x10, 0x10, 0x10); // ratio ~1.1:1 on black
+    QPalette highContrast;
+    highContrast.setColor(QPalette::Window, black);
+    highContrast.setColor(QPalette::WindowText, Qt::white);
+    highContrast.setColor(QPalette::Base, black);
+    highContrast.setColor(QPalette::Text, Qt::white);
+    highContrast.setColor(QPalette::Button, black);
+    highContrast.setColor(QPalette::ButtonText, unreadable);
+    highContrast.setColor(QPalette::Highlight, QColor(0x00, 0xc8, 0xff));
+    highContrast.setColor(QPalette::HighlightedText, black);
+    highContrast.setColor(QPalette::Mid, QColor(0x40, 0x40, 0x40));
+    QApplication::setPalette(highContrast);
+
+    osk::ui::KeyboardWindow win(*model);
+    win.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&win));
+
+    const QImage img = win.grab().toImage();
+    QVERIFY(!img.isNull());
+
+    // Scan one letter key only, so the legend's own contrast cannot mask a key problem.
+    QWidget* keyWidget = nullptr;
+    for (auto* w : win.findChildren<QWidget*>()) {
+        const QVariant keyId = w->property("oskKeyId");
+        if (keyId.isValid() && keyId.toString() == QLatin1String("a")) {
+            keyWidget = w;
+            break;
+        }
+    }
+    QVERIFY2(keyWidget, "key 'a' not found");
+
+    const qreal dpr = img.devicePixelRatio() > 0.0 ? img.devicePixelRatio() : 1.0;
+    const QPoint origin = keyWidget->mapTo(&win, QPoint(0, 0));
+    const QRect keyRect = QRect(qRound(origin.x() * dpr), qRound(origin.y() * dpr),
+                                qRound(keyWidget->width() * dpr), qRound(keyWidget->height() * dpr))
+                              .intersected(img.rect());
+    QVERIFY2(keyRect.width() > 4 && keyRect.height() > 4, "key rect is degenerate");
+
+    // The surface really comes from the palette.
+    QVERIFY2(hasColor(img.copy(keyRect), black.rgb(), 2), "key surface is not the palette Button colour");
+
+    qreal best = 0.0;
+    QColor bestColor;
+    for (int y = keyRect.top(); y <= keyRect.bottom(); ++y) {
+        for (int x = keyRect.left(); x <= keyRect.right(); ++x) {
+            const QColor pixel = img.pixelColor(x, y);
+            const qreal ratio = contrastRatio(black, pixel);
+            if (ratio > best) {
+                best = ratio;
+                bestColor = pixel;
+            }
+        }
+    }
+    QVERIFY2(best >= 4.5, qPrintable(QStringLiteral("best contrast on the key surface is %1:1 "
+                                                    "(%2); the declared ButtonText was not overridden")
+                                         .arg(best, 0, 'f', 2)
+                                         .arg(bestColor.name())));
 }
 
 QTEST_MAIN(RenderingTest)
