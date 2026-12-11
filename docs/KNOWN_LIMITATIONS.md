@@ -73,6 +73,18 @@ removed in the same place.
 - **Per-key or per-application consent.** By default the portal grant lasts until att-osk
   exits; with `--portal-persist`, a stored restore token can carry it across launches.
 
+## If the process dies while a key is held
+
+- `SIGINT`, `SIGTERM` and closing the window take the clean path: held keys, bracketed
+  modifiers and the portal session are released.
+- A hard kill (`SIGKILL`, OOM kill) or a crash cannot be caught. On X11 the injected key or
+  bracketed modifier stays logically down at the X server, because XTEST has no "release
+  this client's keys when it disconnects" behaviour. Clear it by pressing that key on a
+  physical keyboard, or restart the X session. There is no in-app recovery: one would need
+  a helper process or a privileged input device, which this project does not use.
+- On the portal path the session ends with the D-Bus connection. Whether a compositor then
+  releases the held keys has not been verified.
+
 ## Security notes
 
 - att-osk is not a sandbox. It runs with your user privileges, and a modified build can
