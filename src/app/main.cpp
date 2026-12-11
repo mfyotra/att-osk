@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -107,6 +108,9 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("att-osk"));
     app.setOrganizationName(QStringLiteral("att-osk"));
+    // The icon is installed into the hicolor theme; in a build tree the lookup simply finds
+    // nothing and the window keeps the toolkit default.
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("att-osk")));
 #ifdef OSK_VERSION
     app.setApplicationVersion(QStringLiteral(OSK_VERSION));
 #endif

@@ -55,7 +55,8 @@ It does not read or store the text produced by those key events.
 
   It does not contain typed text.
 - Nothing else. The program creates no log files, and it creates no autostart entry,
-  service, or system-wide file. `cmake --install` can copy files if you run it.
+  service, or system-wide file. `cmake --install` can add the binary, the layout, a menu
+  entry and the icon if you run it.
 
 ## Permission prompts: your choice
 
@@ -125,7 +126,9 @@ grep -rniE 'QClipboard|QGuiApplication::clipboard|QApplication::clipboard|QScree
 
 # 3. No root, privileged device, autostart, or service.
 grep -rniE '/dev/uinput|sudo|pkexec|setuid' src
-find . -name '*.service' -o -name '*.desktop'
+find . -name '*.service' -not -path './build/*'
+# The only .desktop file is the application menu entry (no autostart keys in it).
+cat data/att-osk.desktop
 
 # 4. What is stored, and with which permissions.
 stat -c '%a %n' "${XDG_CONFIG_HOME:-$HOME/.config}/att-osk" \
@@ -226,6 +229,17 @@ cmake --build build -j4
 
 Only one instance runs at a time; a second launch exits with a message instead of competing
 for the portal session and config file.
+
+## Install
+
+```bash
+cmake --install build                        # into /usr/local by default
+cmake --install build --prefix "$HOME/.local" # or per user
+```
+
+This adds the binary, the layout, a desktop-menu entry named `att-osk` and the icon in the
+hicolor theme, so the keyboard can be started without a terminal. The menu entry runs the
+same binary; it has no autostart key and does not start at login.
 
 ## Tested
 

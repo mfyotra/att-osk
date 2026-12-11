@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=att-osk
+GenericName=On-Screen Keyboard
+Comment=Type into other applications with the mouse when no keyboard is available
+Exec=att-osk
+Icon=att-osk
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=keyboard;on-screen;accessibility;osk;

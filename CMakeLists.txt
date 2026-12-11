@@ -151,6 +151,11 @@ if(OSK_BUILD_FUZZERS)
 endif()
 
 install(TARGETS att-osk RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(DIRECTORY data/ DESTINATION ${CMAKE_INSTALL_DATADIR}/att-osk)
+# Only the layout data is application data; the desktop entry and the icon have their own
+# locations in the XDG hierarchy.
+install(DIRECTORY data/layouts/ DESTINATION ${CMAKE_INSTALL_DATADIR}/att-osk/layouts)
+install(FILES data/att-osk.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/icons/hicolor/scalable/apps/att-osk.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 install(DIRECTORY docs/ DESTINATION ${CMAKE_INSTALL_DOCDIR}/docs)
