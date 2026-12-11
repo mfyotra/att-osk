@@ -50,6 +50,11 @@ The rule is added in System Settings → Window Management → Window Rules: add
 window class `att-osk`, set the two values above, then apply. It can be disabled or
 removed in the same place.
 
+When att-osk is run from the build tree without an installed desktop entry, KDE names the
+portal prompt after the parent application instead of att-osk. Install the desktop entry
+(`data/att-osk.desktop`) for the correct name; the grant itself still applies to the
+att-osk process.
+
 ## Untested
 
 - Plain X11 sessions (no Wayland) and the portal path there.
@@ -67,7 +72,11 @@ removed in the same place.
 - Layer-shell behavior without LayerShellQt.
 - Screen readers and other assistive technology. Keys expose an accessible name,
   description, button role and latch/lock state, but this has been accepted as untested:
-  it has not been verified with Orca or any other screen reader.
+  it has not been verified with Orca or any other screen reader. AT-SPI activation was
+  exercised as a proxy and is a zero-hold press; on the real portal it lost some taps and
+  ignored two releases (the key auto-repeated until the next key), while real mouse clicks
+  were reliable. Treat screen-reader activation as unsupported until it can be tested with
+  a real screen reader.
 - High-contrast desktop themes. Keys and the legend are drawn from the current palette
   and text contrast is chosen automatically, but this has been accepted as untested: only
   the default offscreen palette was exercised.
