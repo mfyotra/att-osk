@@ -52,6 +52,11 @@ tested session. It is consent-based and works without root or `/dev/uinput`.
 grant lasts until att-osk exits; with `--portal-persist` a stored restore token can
 carry it across launches. libei and `zwp_virtual_keyboard_v1` are not implemented.
 
+**Lock keys:** Caps Lock is never sent to the compositor. att-osk computes letter case
+itself and cannot observe the compositor's Caps state, so a real toggle would fight the
+local state. Scroll Lock is sent as a real keysym: it has no case role and applications
+use it. Its indicator is a local latch, so a physical toggle cannot update it.
+
 ## 5. X11 injection: XTEST, no remapping
 
 **Decision:** Inject through `XTestFakeKeyEvent` with keysym-to-keycode mapping. If a

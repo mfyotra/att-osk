@@ -13,7 +13,9 @@ see [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md).
   Alt combinations, navigation keys, focus preservation, and always-on-top.
 - **Native Wayland targets through the portal (with the KDE rule below):** letters,
   Shift, Caps Lock, Ctrl+C, Ctrl+V, arrow keys, and F1–F12. Lock indicators are
-  app-internal because the portal does not report server lock state.
+  app-internal because the portal does not report server lock state. Caps Lock is never
+  sent to the compositor; Scroll Lock is sent as a real key, so its indicator is a local
+  latch that a physical toggle cannot update.
 - **Wayland window:** layer-shell overlay stays above, takes no keyboard focus, and is
   moved with the drag bar.
 - **Persistence:** with `--portal-persist`, a portal restore token returned by KDE is

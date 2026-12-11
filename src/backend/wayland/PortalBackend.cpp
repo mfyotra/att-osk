@@ -685,6 +685,10 @@ InjectionResult PortalBackend::keyPressed(const KeyAction& key) {
         return InjectionResult{true, false, QString()};
     }
     // Caps Lock is app-internal state only: never send Caps_Lock (0xffe5) to portal.
+    // The app computes letter case itself and cannot observe the compositor's Caps state, so
+    // a real toggle would fight the local state. Scroll Lock is deliberately different: it is
+    // sent as a real keysym (no case role, and target applications do use it). The scroll-lock
+    // indicator is therefore a local latch that a physical toggle cannot update.
     if (key.kind == QStringLiteral("lock") && key.action == QStringLiteral("Caps_Lock")) {
         if (osk::debug::backend()) {
             std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=press caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",
@@ -741,6 +745,7 @@ InjectionResult PortalBackend::keyReleased(const KeyAction& key) {
         return InjectionResult{true, false, QString()};
     }
     // Caps Lock is app-internal state only: never send Caps_Lock (0xffe5) to portal.
+    // See keyPressed(): Scroll Lock is not suppressed, so it is released like any other key.
     if (key.kind == QStringLiteral("lock") && key.action == QStringLiteral("Caps_Lock")) {
         if (osk::debug::backend()) {
             std::fprintf(stderr, "keyevent backend=portal id=%s action=%s kind=%s state=release caps=%d shiftActive=%d keysym=0x%x reply=ok(internal,caps-state-only)\n",

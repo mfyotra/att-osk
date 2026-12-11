@@ -79,8 +79,11 @@ unchecked, you are asked again next launch. att-osk cannot change that default; 
 choice belongs to your desktop. Other portal implementations may word or lay out the
 prompt differently; only KDE has been tested here.
 
-On the portal path, the Caps and Scroll Lock indicators are internal to att-osk: the
-portal does not report the desktop's lock state.
+On the portal path, the Caps and Scroll Lock indicators are internal to att-osk: the portal
+does not report the desktop's lock state. Caps Lock is kept internal and never sent, because
+att-osk computes letter case itself. Scroll Lock is sent to the target as a real key, since
+it has no case role and applications do use it, so its indicator can drift from the desktop
+if something else toggles it.
 
 ### X11 opt-in on Wayland
 
