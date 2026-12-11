@@ -26,6 +26,32 @@ unsigned long keysymForAction(const QString& action) {
 
 const char* pressReleaseStr(bool press) { return press ? "press" : "release"; }
 
+const char* bracketName(unsigned int bit) {
+    switch (bit) {
+    case BracketTracker::Shift: return "Shift";
+    case BracketTracker::Ctrl: return "Control";
+    case BracketTracker::Alt: return "Alt";
+    default: return "Super";
+    }
+}
+
+const char* bracketReason(unsigned int bit, bool press) {
+    switch (bit) {
+    case BracketTracker::Shift:
+        return press ? "bracket Shift down (before target press)"
+                     : "bracket Shift up (after target release)";
+    case BracketTracker::Ctrl:
+        return press ? "bracket Control down (before target press)"
+                     : "bracket Control up (after target release)";
+    case BracketTracker::Alt:
+        return press ? "bracket Alt down (before target press)"
+                     : "bracket Alt up (after target release)";
+    default:
+        return press ? "bracket Super down (before target press)"
+                     : "bracket Super up (after target release)";
+    }
+}
+
 int x11ErrorHandler(Display*, XErrorEvent* event) {
     std::fprintf(stderr, "[X11Backend] X protocol error: request=%d error_code=%d\n",
                  event ? int(event->request_code) : -1, event ? int(event->error_code) : -1);
@@ -387,107 +413,63 @@ void X11Backend::applyModifierBracketForPress(const KeyAction& key) {
 
     // Sticky/locked modifiers: press right before the next key press (per-key bracketing).
     // This avoids holding modifiers while armed (crash safety) and provides Shift for this key.
-    if (shiftActive() && !m_shiftPhysDown) {
-        const unsigned long shiftKs = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
-        m_shiftBracketKeycode = keysymToKeycode(shiftKs);
-        if (m_shiftBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_shiftBracketKeycode, true, "bracket Shift down (before target press)");
-            m_shiftPhysDown = r.ok;
-        } else {
-            if (osk::debug::keys()) {
-                std::fprintf(stderr, "[X11Backend] bracket Shift: no keycode in active mapping\n");
+    unsigned int requested = 0;
+    if (shiftActive()) requested |= BracketTracker::Shift;
+    if (ctrlActive()) requested |= BracketTracker::Ctrl;
+    if (altActive()) requested |= BracketTracker::Alt;
+    if (superActive()) requested |= BracketTracker::Super;
+
+    m_brackets.press(
+        key.keyId, requested,
+        [this](BracketTracker::Bit bit) -> unsigned long {
+            const unsigned int keycode = keysymToKeycode(bracketKeysym(bit));
+            if (keycode == 0 && osk::debug::keys()) {
+                std::fprintf(stderr, "[X11Backend] bracket %s: no keycode in active mapping\n",
+                             bracketName(bit));
                 std::fflush(stderr);
             }
-        }
-    }
-    if (ctrlActive() && !m_ctrlPhysDown) {
-        const unsigned long ctrlKs = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
-        m_ctrlBracketKeycode = keysymToKeycode(ctrlKs);
-        if (m_ctrlBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_ctrlBracketKeycode, true, "bracket Control down (before target press)");
-            m_ctrlPhysDown = r.ok;
-        } else {
-            if (osk::debug::keys()) {
-                std::fprintf(stderr, "[X11Backend] bracket Control: no keycode in active mapping\n");
-                std::fflush(stderr);
-            }
-        }
-    }
-    if (altActive() && !m_altPhysDown) {
-        const unsigned long altKs = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
-        m_altBracketKeycode = keysymToKeycode(altKs);
-        if (m_altBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_altBracketKeycode, true, "bracket Alt down (before target press)");
-            m_altPhysDown = r.ok;
-        } else {
-            if (osk::debug::keys()) {
-                std::fprintf(stderr, "[X11Backend] bracket Alt: no keycode in active mapping\n");
-                std::fflush(stderr);
-            }
-        }
-    }
-    if (superActive() && !m_superPhysDown) {
-        const unsigned long superKs = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
-        m_superBracketKeycode = keysymToKeycode(superKs);
-        if (m_superBracketKeycode != 0) {
-            auto r = injectKeycodeLogged(m_superBracketKeycode, true, "bracket Super down (before target press)");
-            m_superPhysDown = r.ok;
-        } else {
-            if (osk::debug::keys()) {
-                std::fprintf(stderr, "[X11Backend] bracket Super: no keycode in active mapping\n");
-                std::fflush(stderr);
-            }
-        }
-    }
+            return keycode;
+        },
+        [this](BracketTracker::Bit bit, unsigned long code, bool press) {
+            return injectKeycodeLogged(static_cast<unsigned int>(code), press, bracketReason(bit, press)).ok;
+        });
 }
 
 void X11Backend::applyModifierBracketForRelease(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") || key.kind == QStringLiteral("lock")) return;
 
-    // Release bracketed modifiers right after the target key release (reverse order).
-    if (m_superPhysDown && m_superBracketKeycode != 0) {
-        injectKeycodeLogged(m_superBracketKeycode, false, "bracket Super up (after target release)");
-        m_superPhysDown = false;
-        m_superBracketKeycode = 0;
+    // Release only the brackets this key engaged (reverse order); a modifier still engaged
+    // by another held key stays down.
+    m_brackets.release(key.keyId, [this](BracketTracker::Bit bit, unsigned long code, bool press) {
+        return injectKeycodeLogged(static_cast<unsigned int>(code), press, bracketReason(bit, press)).ok;
+    });
+}
+
+unsigned long X11Backend::bracketKeysym(BracketTracker::Bit bit) const {
+    switch (bit) {
+    case BracketTracker::Shift:
+        return m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
+    case BracketTracker::Ctrl:
+        return m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
+    case BracketTracker::Alt:
+        return m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
+    case BracketTracker::Super:
+        return m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
     }
-    if (m_altPhysDown && m_altBracketKeycode != 0) {
-        injectKeycodeLogged(m_altBracketKeycode, false, "bracket Alt up (after target release)");
-        m_altPhysDown = false;
-        m_altBracketKeycode = 0;
-    }
-    if (m_ctrlPhysDown && m_ctrlBracketKeycode != 0) {
-        injectKeycodeLogged(m_ctrlBracketKeycode, false, "bracket Control up (after target release)");
-        m_ctrlPhysDown = false;
-        m_ctrlBracketKeycode = 0;
-    }
-    if (m_shiftPhysDown && m_shiftBracketKeycode != 0) {
-        injectKeycodeLogged(m_shiftBracketKeycode, false, "bracket Shift up (after target release)");
-        m_shiftPhysDown = false;
-        m_shiftBracketKeycode = 0;
-    }
+    return 0;
 }
 
 void X11Backend::releaseAllModifiers() {
+    // Safety net on exit, hide, deactivate, grab loss and capability loss: release every
+    // bracket still held. Without a display there is nothing to release into, but the
+    // bookkeeping must still be dropped so a later release cannot fire on stale state.
     if (!m_display) {
-        m_shiftPhysDown = m_ctrlPhysDown = m_altPhysDown = m_superPhysDown = false;
-        m_shiftBracketKeycode = m_ctrlBracketKeycode = m_altBracketKeycode = m_superBracketKeycode = 0;
+        m_brackets.releaseAll([](BracketTracker::Bit, unsigned long, bool) { return false; });
         return;
     }
-    // Safety net on exit: release any modifiers we injected/hold.
-    if (m_superPhysDown && m_superBracketKeycode != 0) {
-        injectKeycodeLogged(m_superBracketKeycode, false, "safety release Super bracket (exit)");
-    }
-    if (m_altPhysDown && m_altBracketKeycode != 0) {
-        injectKeycodeLogged(m_altBracketKeycode, false, "safety release Alt bracket (exit)");
-    }
-    if (m_ctrlPhysDown && m_ctrlBracketKeycode != 0) {
-        injectKeycodeLogged(m_ctrlBracketKeycode, false, "safety release Control bracket (exit)");
-    }
-    if (m_shiftPhysDown && m_shiftBracketKeycode != 0) {
-        injectKeycodeLogged(m_shiftBracketKeycode, false, "safety release Shift bracket (exit)");
-    }
-    m_shiftPhysDown = m_ctrlPhysDown = m_altPhysDown = m_superPhysDown = false;
-    m_shiftBracketKeycode = m_ctrlBracketKeycode = m_altBracketKeycode = m_superBracketKeycode = 0;
+    m_brackets.releaseAll([this](BracketTracker::Bit bit, unsigned long code, bool press) {
+        return injectKeycodeLogged(static_cast<unsigned int>(code), press, bracketReason(bit, press)).ok;
+    });
 }
 
 void X11Backend::releaseAll() {

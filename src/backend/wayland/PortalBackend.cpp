@@ -579,47 +579,54 @@ void PortalBackend::applyModifierBracketForPress(const KeyAction& key) {
     if (isCapsAffectedLetter(key)) {
         needShift = (shiftActive() != capsLockActive());
     }
-    if (needShift && !m_shiftPhysDown) {
-        m_shiftBracketKeysym = m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L;
-        if (sendKeysym(m_shiftBracketKeysym, 1u).ok) m_shiftPhysDown = true;
-    }
-    if (ctrlActive() && !m_ctrlPhysDown) {
-        m_ctrlBracketKeysym = m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L;
-        if (sendKeysym(m_ctrlBracketKeysym, 1u).ok) m_ctrlPhysDown = true;
-    }
-    if (altActive() && !m_altPhysDown) {
-        m_altBracketKeysym = m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L;
-        if (sendKeysym(m_altBracketKeysym, 1u).ok) m_altPhysDown = true;
-    }
-    if (superActive() && !m_superPhysDown) {
-        m_superBracketKeysym = m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L;
-        if (sendKeysym(m_superBracketKeysym, 1u).ok) m_superPhysDown = true;
-    }
+    unsigned int requested = 0;
+    if (needShift) requested |= BracketTracker::Shift;
+    if (ctrlActive()) requested |= BracketTracker::Ctrl;
+    if (altActive()) requested |= BracketTracker::Alt;
+    if (superActive()) requested |= BracketTracker::Super;
+
+    m_brackets.press(
+        key.keyId, requested,
+        [this](BracketTracker::Bit bit) -> unsigned long { return bracketKeysym(bit); },
+        [this](BracketTracker::Bit, unsigned long code, bool press) {
+            return sendKeysym(static_cast<int>(code), press ? 1u : 0u).ok;
+        });
 }
 
 void PortalBackend::applyModifierBracketForRelease(const KeyAction& key) {
     if (key.kind == QStringLiteral("modifier") || key.kind == QStringLiteral("lock")) return;
 
-    // Release brackets owned for this key (reverse order). Shift bracket is released
-    // only if it was physically pressed for this key (covers Caps-driven letter case).
-    if (m_superPhysDown && m_superBracketKeysym != 0) { sendKeysym(m_superBracketKeysym, 0u); m_superPhysDown = false; m_superBracketKeysym = 0; }
-    if (m_altPhysDown && m_altBracketKeysym != 0) { sendKeysym(m_altBracketKeysym, 0u); m_altPhysDown = false; m_altBracketKeysym = 0; }
-    if (m_ctrlPhysDown && m_ctrlBracketKeysym != 0) { sendKeysym(m_ctrlBracketKeysym, 0u); m_ctrlPhysDown = false; m_ctrlBracketKeysym = 0; }
-    if (m_shiftPhysDown && m_shiftBracketKeysym != 0) { sendKeysym(m_shiftBracketKeysym, 0u); m_shiftPhysDown = false; m_shiftBracketKeysym = 0; }
+    // Release only the brackets this key engaged (reverse order); a modifier still engaged
+    // by another held key stays down.
+    m_brackets.release(key.keyId, [this](BracketTracker::Bit, unsigned long code, bool press) {
+        return sendKeysym(static_cast<int>(code), press ? 1u : 0u).ok;
+    });
+}
+
+unsigned long PortalBackend::bracketKeysym(BracketTracker::Bit bit) const {
+    switch (bit) {
+    case BracketTracker::Shift:
+        return static_cast<unsigned long>(m_shiftModifierKeysym != 0 ? m_shiftModifierKeysym : XK_Shift_L);
+    case BracketTracker::Ctrl:
+        return static_cast<unsigned long>(m_ctrlModifierKeysym != 0 ? m_ctrlModifierKeysym : XK_Control_L);
+    case BracketTracker::Alt:
+        return static_cast<unsigned long>(m_altModifierKeysym != 0 ? m_altModifierKeysym : XK_Alt_L);
+    case BracketTracker::Super:
+        return static_cast<unsigned long>(m_superModifierKeysym != 0 ? m_superModifierKeysym : XK_Super_L);
+    }
+    return 0;
 }
 
 void PortalBackend::releaseAllModifiers() {
     if (m_state != PortalState::Authorized || m_sessionHandle.isEmpty()) {
-        m_shiftPhysDown = m_ctrlPhysDown = m_altPhysDown = m_superPhysDown = false;
-        m_shiftBracketKeysym = m_ctrlBracketKeysym = m_altBracketKeysym = m_superBracketKeysym = 0;
+        // No session to send into: drop the bookkeeping so a later release cannot fire on
+        // stale state once a new session is authorized.
+        m_brackets.releaseAll([](BracketTracker::Bit, unsigned long, bool) { return false; });
         return;
     }
-    if (m_superPhysDown && m_superBracketKeysym != 0) sendKeysym(m_superBracketKeysym, 0u);
-    if (m_altPhysDown && m_altBracketKeysym != 0) sendKeysym(m_altBracketKeysym, 0u);
-    if (m_ctrlPhysDown && m_ctrlBracketKeysym != 0) sendKeysym(m_ctrlBracketKeysym, 0u);
-    if (m_shiftPhysDown && m_shiftBracketKeysym != 0) sendKeysym(m_shiftBracketKeysym, 0u);
-    m_shiftPhysDown = m_ctrlPhysDown = m_altPhysDown = m_superPhysDown = false;
-    m_shiftBracketKeysym = m_ctrlBracketKeysym = m_altBracketKeysym = m_superBracketKeysym = 0;
+    m_brackets.releaseAll([this](BracketTracker::Bit, unsigned long code, bool press) {
+        return sendKeysym(static_cast<int>(code), press ? 1u : 0u).ok;
+    });
 }
 
 void PortalBackend::releaseAll() {

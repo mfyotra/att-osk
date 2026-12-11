@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backend/interface/InputBackend.h"
+#include "backend/interface/BracketTracker.h"
 
 #include <QObject>
 #include <QDBusInterface>
@@ -96,6 +97,7 @@ private:
     bool isCapsAffectedLetter(const KeyAction& key) const;
     void applyModifierBracketForPress(const KeyAction& key);
     void applyModifierBracketForRelease(const KeyAction& key);
+    unsigned long bracketKeysym(BracketTracker::Bit bit) const;
 
     InjectionResult sendKeysym(int keysym, uint state);
     void closeSession();
@@ -123,15 +125,8 @@ private:
         return osk::layout::hasModifier(m_logical.modifiers, osk::layout::ModifierMask::Super);
     }
 
-    // Bracketing state (per-key, as in X11 backend)
-    bool m_shiftPhysDown = false;
-    bool m_ctrlPhysDown = false;
-    bool m_altPhysDown = false;
-    bool m_superPhysDown = false;
-    int m_shiftBracketKeysym = 0;
-    int m_ctrlBracketKeysym = 0;
-    int m_altBracketKeysym = 0;
-    int m_superBracketKeysym = 0;
+    // Bracketing state (per-key and reference counted, as in the X11 backend)
+    BracketTracker m_brackets;
 
     // Keysyms to bracket with, updated when the user latches that modifier key. 0 means
     // the left-side default for layouts that do not provide the key.

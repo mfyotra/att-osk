@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backend/interface/InputBackend.h"
+#include "backend/interface/BracketTracker.h"
 
 #include <QHash>
 #include <QObject>
@@ -109,14 +110,9 @@ private:
     // Physical modifier keys currently injected down by us for bracketing a target key.
     // Bracketing is per-key (press before target press, release after target release) so
     // modifiers are not held while armed; this avoids leaving modifiers stuck on crash.
-    bool m_shiftPhysDown = false;
-    bool m_ctrlPhysDown = false;
-    bool m_altPhysDown = false;
-    bool m_superPhysDown = false;
-    unsigned int m_shiftBracketKeycode = 0;
-    unsigned int m_ctrlBracketKeycode = 0;
-    unsigned int m_altBracketKeycode = 0;
-    unsigned int m_superBracketKeycode = 0;
+    // The tracker is reference counted so overlapping target keys cannot release each
+    // other's modifier.
+    BracketTracker m_brackets;
 
     // Keysyms to bracket with, updated when the user latches that modifier key. 0 means
     // the left-side default for layouts that do not provide the key.
@@ -124,6 +120,8 @@ private:
     unsigned long m_ctrlModifierKeysym = 0;
     unsigned long m_altModifierKeysym = 0;
     unsigned long m_superModifierKeysym = 0;
+
+    unsigned long bracketKeysym(BracketTracker::Bit bit) const;
 
     // Target keycodes successfully pressed but not yet released, keyed by layout key id.
     // The release uses this mapping so a later modifier/layout change cannot alter it.
