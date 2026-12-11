@@ -114,6 +114,7 @@ supported.
 
 - Fn keys (firmware-level on most hardware).
 - Touch and gesture input.
-- Characters not present in the active layout.
+- Characters not present in the active layout when injecting through X11 (the portal path
+  sends a Unicode keysym instead).
 - Per-key or per-application consent on X11.
 - Support claims for compositors, desktops, or screen sizes that were not tested.

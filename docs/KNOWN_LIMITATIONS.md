@@ -64,7 +64,11 @@ removed in the same place.
 ## Not supported
 
 - **Fn key.** Firmware-level on most hardware.
-- **Characters not on the active layout.** Reported unsupported; no keyboard remapping.
+- **Characters not on the active layout on X11.** Reported unsupported: the backend maps
+  the symbol through the active X11 keyboard mapping and does not remap the keyboard. On
+  the portal path a character is sent as an X11 Unicode keysym instead, so it does not have
+  to exist in the compositor's layout. Only the mock portal has exercised that path; what a
+  real compositor does with an off-layout character is unverified.
 - **Touch and gestures.** Mouse and trackpad only.
 - **Per-key or per-application consent.** By default the portal grant lasts until att-osk
   exits; with `--portal-persist`, a stored restore token can carry it across launches.
