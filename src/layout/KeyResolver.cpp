@@ -51,6 +51,16 @@ CharResolution resolveCharKeysym(const CharKeyInput& key, bool shiftActive, bool
         keysym = kKeysymSpace;
     } else if (toType.size() == 1) {
         const uint ucs = toType.at(0).unicode();
+        // Control characters (C0, DEL and C1) have no keysym. The X11 Unicode keysym range
+        // starts at U+0100, so 0x01000000 | ucs would build an invalid keysym rather than a
+        // usable one; report the key unsupported instead of guessing.
+        if (ucs < 0x20 || ucs == 0x7f || (ucs >= 0x80 && ucs <= 0x9f)) {
+            result.unsupported = true;
+            result.reason = QStringLiteral("Control character U+%1 is not typeable for key '%2'")
+                                .arg(ucs, 4, 16, QLatin1Char('0'))
+                                .arg(key.keyId);
+            return result;
+        }
         if (ucs >= 0x20 && ucs <= 0x7e) {
             keysym = ucs;
         } else if (ucs >= 0xa0 && ucs <= 0xff) {

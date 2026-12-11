@@ -455,6 +455,16 @@ void LayoutTest::charResolution() {
     QVERIFY(!multi.valid);
     QVERIFY(multi.unsupported);
     QVERIFY(multi.reason.contains(QStringLiteral("multi")));
+
+    // Control-range code points have no keysym; they must be rejected, not encoded as
+    // 0x01000000 | codepoint.
+    for (char32_t cp : {U'\u0001', U'\u001b', U'\u007f', U'\u0085'}) {
+        const QString ch = QString::fromUcs4(&cp, 1);
+        const auto r = resolveCharKeysym(CharKeyInput{QStringLiteral("ctrl"), ch, {}, {}, {}},
+                                         false, false);
+        QVERIFY2(!r.valid, qPrintable(QString("accepted U+%1").arg(static_cast<uint>(cp), 4, 16, QLatin1Char('0'))));
+        QVERIFY(r.unsupported);
+    }
 }
 
 QTEST_MAIN(LayoutTest)
