@@ -33,8 +33,8 @@ Most Linux on-screen keyboards are built for one of two worlds:
 att-osk is neither. It is a desktop window separate from the application you are typing
 into: clicking a key sends that character to the application that had focus before you
 clicked, not to the keyboard window itself. So if the physical keyboard stops working,
-the app you already have open keeps the cursor where it was — in an address bar, a
-search box, a terminal prompt — and you type into it by clicking keys on att-osk.
+the app you already have open keeps the cursor where it was: in an address bar, a
+search box or a terminal prompt. You type into it by clicking keys on att-osk.
 
 It has one input path per session type. On X11 it calls XTEST (`XTestFakeKeyEvent`); on
 Wayland it uses the `org.freedesktop.portal.RemoteDesktop` interface and sends keysyms
