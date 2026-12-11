@@ -3,7 +3,7 @@
 On-screen keyboard for Linux desktops. Click keys to type into the application that was
 focused before you clicked.
 
-![att-osk on-screen keyboard](docs/screenshot.png)
+![att-osk on-screen keyboard](docs/screenshot.webp)
 
 It is a normal desktop program: not a service, not a daemon, and not a network client. The
 exception is an explicitly remote `DISPLAY`: XTEST would then send key events over the
