@@ -120,6 +120,9 @@ private:
     void syncLockStateFromBackend();
     void updateRetryAffordance();
     void ensureVisibleOnScreen();
+    void remapOverlayToRemainingScreen();
+    QScreen* overlayScreen() const;
+    void clampOverlayMarginsTo(QScreen* screen);
     void watchScreen(QScreen* screen);
     void scheduleGeometrySave();
     void saveGeometryNow();
@@ -196,6 +199,9 @@ private:
     QPoint m_overlayCommittedTopLeft;  // screen-local surface origin currently presented
     QPoint m_overlayRequestedTopLeft;  // screen-local surface origin last requested
     bool m_overlayActive = false;
+    // The output the layer role is pinned to. Kept by name because QWindow::screen() follows the
+    // window geometry (which may straddle two outputs) and the QScreen object dies with the output.
+    QString m_overlayScreenName;
     int m_layerMarginLeft = 40;
     int m_layerMarginBottom = 40;
     int m_overlayPresents = 0;

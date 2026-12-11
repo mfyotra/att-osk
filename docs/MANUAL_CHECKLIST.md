@@ -8,6 +8,7 @@ sessions you support. Record pass, fail, or not tested. Anything not run stays u
 Environment used for the recorded run:
 
 - CachyOS Linux (Arch-based), KDE Plasma 6.8.4, KWin 6.8.4, Wayland session.
+- Two outputs: HDMI-A-1 1920x1080 (primary) and eDP-1 1366x768.
 
 | Area | Status |
 |---|---|
@@ -16,7 +17,8 @@ Environment used for the recorded run:
 | Other compositors (GNOME, Sway) | not tested |
 | Screen reader (Orca) | not tested |
 | High contrast themes | not tested |
-| Other screen sizes, scaling, extra monitors | not tested |
+| Other screen sizes and scaling | not tested |
+| Extra monitors, layer-shell output removal and resize | tested |
 
 ## Wayland (KDE with the documented KWin rule)
 
@@ -46,8 +48,11 @@ Environment used for the recorded run:
 - [ ] With Orca running, every key is announced with a name; modifier keys report
       pressed/checked state.
 - [ ] High contrast theme: keys and labels remain readable.
-- [ ] 200% scaling and a second monitor: the window stays reachable after unplugging the
-      monitor it was on.
+- [ ] 200% scaling: the window stays reachable.
+- [x] Two monitors, unplug or disable the one the keyboard is on: it reappears on a
+      remaining output and stays there when the output returns. With the second output
+      attached, changing its mode keeps the keyboard reachable. Verified with
+      `WAYLAND_DEBUG` (new layer surface and clamped margins) and screenshots.
 
 ## Record results
 

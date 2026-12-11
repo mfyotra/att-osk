@@ -311,10 +311,18 @@ KeyboardWindow::KeyboardWindow(const osk::layout::LayoutModel& model,
     if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         connect(guiApp, &QGuiApplication::screenAdded, this, [this](QScreen* s) {
             watchScreen(s);
-            ensureVisibleOnScreen();
+            // Defer: when this signal fires the window handle may still report the old screen.
+            QTimer::singleShot(0, this, &KeyboardWindow::ensureVisibleOnScreen);
         });
-        connect(guiApp, &QGuiApplication::screenRemoved, this, [this](QScreen*) {
-            ensureVisibleOnScreen();
+        connect(guiApp, &QGuiApplication::screenRemoved, this, [this](QScreen* removed) {
+            // Compare by name, resolved now: the QScreen object is destroyed after this signal and
+            // Qt re-assigns the QWindow before the deferred handler runs.
+            const bool wasOverlayScreen = m_overlayActive && removed
+                && !m_overlayScreenName.isEmpty() && removed->name() == m_overlayScreenName;
+            QTimer::singleShot(0, this, [this, wasOverlayScreen]() {
+                if (wasOverlayScreen) remapOverlayToRemainingScreen();
+                ensureVisibleOnScreen();
+            });
         });
     }
     ensureVisibleOnScreen();
@@ -471,6 +479,18 @@ void KeyboardWindow::prepareLayerShell() {
                                                    | LayerShellQt::Window::AnchorLeft));
     lsw->setExclusiveZone(0);
     lsw->setScope(QStringLiteral("att-osk"));
+    // A compositor dismissal (for example the output this surface is on disappears) must not
+    // close the window: with the default true, LayerShellQt calls window->close(), which quits
+    // the whole application. Keeping the window lets us map it on a remaining output instead.
+    lsw->setCloseOnDismissed(false);
+    // Pin the role to one output. LayerShellQt otherwise takes QWindow::screen(), which follows
+    // the window geometry and can change when the keyboard straddles two outputs; then the
+    // compositor and our margin math would disagree about which screen the keyboard is on.
+    QScreen* screen = wh->screen() ? wh->screen() : QGuiApplication::primaryScreen();
+    if (screen) {
+        lsw->setScreen(screen);
+        m_overlayScreenName = screen->name();
+    }
     m_layerShellPrepared = true;
     std::fprintf(stderr, "[att-osk] window=layer-shell prepared (unmapped)\n");
     std::fflush(stderr);
@@ -491,14 +511,9 @@ void KeyboardWindow::applyPlatformWindowHints() {
                         m_layerMarginLeft = m_settings->loadOverlayMarginLeft(m_layerMarginLeft);
                         m_layerMarginBottom = m_settings->loadOverlayMarginBottom(m_layerMarginBottom);
                     }
-                    QScreen* screen = wh->screen() ? wh->screen() : QGuiApplication::primaryScreen();
+                    QScreen* screen = overlayScreen();
+                    clampOverlayMarginsTo(screen);
                     const QSize screenSize = screen ? screen->availableGeometry().size() : QSize();
-                    const int keepVisibleX = oskMinKeepVisible(this, m_legendBar);
-                    m_layerMarginLeft = oskClampOverlayMargin(m_layerMarginLeft, screenSize.width(), width(), keepVisibleX);
-                    // The drag bar is at the top: keep the whole window on screen when it fits so the
-                    // bar never ends up above the top edge.
-                    m_layerMarginBottom = std::clamp(m_layerMarginBottom, 0,
-                                                     std::max(0, screenSize.height() - height()));
                     // Position via margins; restore last position when available.
                     lsw->setMargins(QMargins(m_layerMarginLeft, 0, 0, m_layerMarginBottom));
                     m_overlayActive = true;
@@ -1757,8 +1772,39 @@ void KeyboardWindow::saveGeometryNow() {
 }
 
 void KeyboardWindow::ensureVisibleOnScreen() {
-    // The layer-shell path positions itself through margins; only non-overlay windows move here.
-    if (m_overlayActive) return;
+    if (m_overlayActive) {
+#ifdef HAVE_LAYERSHELLQT
+        // Layer-shell positioning lives in the margins, so move() would be a no-op. Re-clamp
+        // them for the screen the surface is on: an output can be resized without being
+        // removed, which leaves margins that were only valid on the old geometry.
+        auto* wh = windowHandle();
+        auto* lsw = wh ? LayerShellQt::Window::get(wh) : nullptr;
+        if (!lsw) return;
+        QScreen* screen = overlayScreen();
+        if (!screen) return;
+        // If the pinned output is gone, the removal handler owns recovery: do not clamp against
+        // an unrelated fallback screen and commit margins on a surface the compositor dismissed.
+        if (!m_overlayScreenName.isEmpty() && screen->name() != m_overlayScreenName) return;
+
+        const int oldLeft = m_layerMarginLeft;
+        const int oldBottom = m_layerMarginBottom;
+        clampOverlayMarginsTo(screen);
+        if (oldLeft == m_layerMarginLeft && oldBottom == m_layerMarginBottom) return;
+
+        lsw->setMargins(QMargins(m_layerMarginLeft, 0, 0, m_layerMarginBottom));
+        overlayPresent();
+        if (!m_selfCheckMode) scheduleGeometrySave();
+        if (osk::debug::keys()) {
+            std::fprintf(stderr, "[att-osk] screen-change re-clamp marginL=%d marginB=%d screen=%s\n",
+                         m_layerMarginLeft, m_layerMarginBottom,
+                         screen->name().toUtf8().constData());
+            std::fflush(stderr);
+        }
+        return;
+#else
+        return;
+#endif
+    }
 
     QScreen* screen = nullptr;
     if (auto* wh = windowHandle()) screen = wh->screen();
@@ -1784,6 +1830,74 @@ void KeyboardWindow::ensureVisibleOnScreen() {
                          std::clamp(y(), avail.top(), maxY));
     if (clamped != pos()) move(clamped);
     m_geometryClampInProgress = false;
+}
+
+QScreen* KeyboardWindow::overlayScreen() const {
+    // Resolve by name: the QScreen object may be gone and QWindow::screen() is geometry-driven.
+    const auto screens = QGuiApplication::screens();
+    if (!m_overlayScreenName.isEmpty()) {
+        for (auto* screen : screens) {
+            if (screen && screen->name() == m_overlayScreenName) return screen;
+        }
+    }
+    return QGuiApplication::primaryScreen();
+}
+
+void KeyboardWindow::clampOverlayMarginsTo(QScreen* screen) {
+#ifdef HAVE_LAYERSHELLQT
+    if (!screen) return;
+    const QSize screenSize = screen->availableGeometry().size();
+    if (screenSize.width() <= 0 || screenSize.height() <= 0) return;
+
+    const int windowH = std::max(1, height());
+    const int keepVisible = oskMinKeepVisible(this, m_legendBar);
+    m_layerMarginLeft = oskClampOverlayMargin(m_layerMarginLeft, screenSize.width(), width(), keepVisible);
+    // The drag bar is at the top: keep the whole window on screen when it fits so the bar
+    // never ends up above the top edge.
+    m_layerMarginBottom = std::clamp(m_layerMarginBottom, 0,
+                                     std::max(0, screenSize.height() - windowH));
+    m_overlayScreenName = screen->name();
+    m_overlayRequestedTopLeft = QPoint(m_layerMarginLeft, screenSize.height() - m_layerMarginBottom - windowH);
+    m_overlayCommittedTopLeft = m_overlayRequestedTopLeft;
+#else
+    Q_UNUSED(screen);
+#endif
+}
+
+void KeyboardWindow::remapOverlayToRemainingScreen() {
+#ifdef HAVE_LAYERSHELLQT
+    if (!m_overlayActive) return;
+    auto* wh = windowHandle();
+    auto* lsw = wh ? LayerShellQt::Window::get(wh) : nullptr;
+    if (!lsw) return;
+
+    // Primary remaining screen is the predictable choice: the pointer usually sat on the
+    // output that just disappeared.
+    const auto screens = QGuiApplication::screens();
+    QScreen* target = QGuiApplication::primaryScreen();
+    if (!target || !screens.contains(target)) {
+        target = screens.isEmpty() ? nullptr : screens.first();
+    }
+    if (!target) return; // no outputs left: keep running and wait for screenAdded
+
+    clampOverlayMarginsTo(target);
+    // The compositor dismissed the old surface. Hide, destroy the platform window (so the
+    // dismissed layer surface is not reused) and show again; LayerShellQt installs a new
+    // layer-shell role on the new platform window and reads the clamped margins.
+    hide();
+    wh->destroy();
+    lsw->setScreen(target);
+    lsw->setMargins(QMargins(m_layerMarginLeft, 0, 0, m_layerMarginBottom));
+    show();
+    overlayPresent();
+    if (!m_selfCheckMode) scheduleGeometrySave();
+    if (osk::debug::keys()) {
+        std::fprintf(stderr, "[att-osk] overlay remap marginL=%d marginB=%d screen=%s\n",
+                     m_layerMarginLeft, m_layerMarginBottom,
+                     target->name().toUtf8().constData());
+        std::fflush(stderr);
+    }
+#endif
 }
 
 void KeyboardWindow::onBackendStatusChanged(const QString& status) {

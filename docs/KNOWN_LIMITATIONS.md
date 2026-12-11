@@ -4,8 +4,8 @@ What has been tested, what has not, and what is not supported. Only the environm
 below is verified. Anything not listed as tested is not verified.
 
 **Tested environment:** CachyOS Linux (Arch-based), KDE Plasma 6.8.4, KWin 6.8.4,
-Wayland session, 1920x1080. This is the only environment used for the recorded checks;
-see [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md).
+Wayland session, 1920x1080, plus a 1366x768 panel for the two-output checks. This is the
+only environment used for the recorded checks; see [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md).
 
 ## Works in the tested environment
 
@@ -18,6 +18,12 @@ see [MANUAL_CHECKLIST.md](MANUAL_CHECKLIST.md).
   latch that a physical toggle cannot update.
 - **Wayland window:** layer-shell overlay stays above, takes no keyboard focus, and is
   moved with the drag bar.
+- **Multi-output, layer-shell:** disabling or unplugging the output the keyboard is on
+  dismisses the surface; att-osk stays running, creates a new layer surface on the primary
+  remaining output with clamped margins, and stays there when the output returns.
+  Changing the mode of its output re-clamps the margins. Verified with the two outputs
+  above using `WAYLAND_DEBUG` (a new `zwlr_layer_surface_v1` and `set_margin` on the
+  remaining output) and full-screen screenshots.
 - **Persistence:** with `--portal-persist`, a portal restore token returned by KDE is
   stored and accepted on the next launch. `att-osk.conf` is `0600`, its directory `0700`.
 - **Build and checks:** `ctest` passes (8/8: layout loading/validation and random valid
@@ -50,7 +56,10 @@ removed in the same place.
 - X11 lock-state mirroring: exercised against a private Xvfb display (XTEST injection and
   an external lock toggle), but not on a live X11/Xwayland desktop session.
 - Compositors and desktops other than KWin, and other portal implementations.
-- Screen sizes and scaling other than the tested setup, and multi-monitor movement.
+- Screen sizes and scaling other than the tested setup.
+- Layer-surface dismissals the compositor sends for reasons other than the pinned output
+  disappearing: the window stays open (`closeOnDismissed` is disabled), but no remap is
+  attempted until an output changes.
 - F1–F12 through the X11 path.
 - Ctrl/Alt/Super combinations beyond those listed above.
 - Alt+Tab, Alt+F4, Print Screen, Scroll Lock, Pause, and Menu.
