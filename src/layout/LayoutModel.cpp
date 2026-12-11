@@ -17,6 +17,10 @@ namespace {
 constexpr qint64 kMaxLayoutBytes = 256 * 1024;
 constexpr int kMaxKeys = 512;
 constexpr double kMaxCoordU = 10000.0;
+// Lower bound for a key's width/height. A smaller key is unusable on screen, and because
+// the window scale is a ratio of pixels to layout units, a near-zero total makes the
+// computed scale (and the font size derived from it) grow without bound.
+constexpr double kMinKeySizeU = 0.1;
 constexpr double kMaxScale = 1000.0;
 
 bool isFinite(double v) { return std::isfinite(v); }
@@ -313,7 +317,7 @@ std::optional<LayoutModel> LayoutModel::loadFromFile(const QString& path, QStrin
         if (!isFinite(key.x) || !isFinite(key.y) || !isFinite(key.w) || !isFinite(key.h)) {
             return fail(QString("%1: key '%2' has a non-finite geometry").arg(ctx, key.id));
         }
-        if (key.w <= 0.0 || key.h <= 0.0 || key.w > kMaxCoordU || key.h > kMaxCoordU) {
+        if (key.w < kMinKeySizeU || key.h < kMinKeySizeU || key.w > kMaxCoordU || key.h > kMaxCoordU) {
             return fail(QString("%1: key '%2' size out of range").arg(ctx, key.id));
         }
         if (key.x < 0.0 || key.y < 0.0 || key.x > kMaxCoordU || key.y > kMaxCoordU) {

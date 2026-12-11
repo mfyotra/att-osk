@@ -216,6 +216,19 @@ void LayoutTest::rejectsUnsafeLayouts() {
         expectRejected("huge-geometry.json", r);
     }
 
+    // Degenerate but positive geometry: usable on paper, but the window scale is
+    // pixels-per-unit, so a near-zero key would make it unbounded.
+    {
+        QJsonObject k = keys.at(0).toObject();
+        k["w"] = 1e-6;
+        k["h"] = 1e-6;
+        QJsonArray bad = keys;
+        bad.replace(0, k);
+        QJsonObject r = root;
+        r["keys"] = bad;
+        expectRejected("degenerate-geometry.json", r);
+    }
+
     // Multi-code-point symbol.
     {
         QJsonObject k = keys.at(0).toObject();
