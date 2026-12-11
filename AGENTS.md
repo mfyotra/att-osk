@@ -73,7 +73,10 @@ Design references: `docs/ARCHITECTURE.md`, `docs/TECHNICAL_DECISIONS.md`,
   official documentation.
 - Use documented APIs.
 - Record what was tested, where, and how. Untested behavior stays labeled untested.
-- Findings go to files; chat replies stay short.
+- Findings are recorded in the existing docs (`README.md`, `docs/`). Working reports
+  (audits, handoffs, plans) are temporary: once each finding is fixed or accepted, record
+  the conclusion and delete the report. Never leave session notes in the repository.
+- Chat replies stay short.
 - If budget is low, save progress and stop at a clean checkpoint.
 
 ## Engineering conventions
