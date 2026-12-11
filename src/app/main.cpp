@@ -17,6 +17,7 @@
 #if defined(Q_OS_UNIX)
 #include <QSocketNotifier>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -97,6 +98,12 @@ void installUnixSignalHandlers(QCoreApplication* app) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+#if defined(Q_OS_UNIX)
+    // Restrictive umask before anything creates a file. The instance lock below is taken
+    // before SettingsManager (which also sets this) is constructed, and in the /tmp fallback
+    // a default umask would leave the lock file world-readable.
+    ::umask(0077);
+#endif
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("att-osk"));
     app.setOrganizationName(QStringLiteral("att-osk"));
