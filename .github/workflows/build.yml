@@ -23,6 +23,51 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure
 
+  # Ubuntu 24.04 (ubuntu-latest) only packages LayerShellQt for Qt5, so the
+  # layer-shell path cannot be compiled in CI yet; it stays built and tested locally
+  # on the documented Wayland setup. Adding it needs an Arch/KDE image.
+  sanitize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev qt6-qpa-plugins \
+            libx11-dev libxtst-dev
+      - name: Configure with sanitizers
+        run: cmake -S . -B build -DOSK_SANITIZE=ON -DOSK_WITH_LAYERSHELL=OFF
+      - name: Build
+        run: cmake --build build -j2
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+          # Third-party Qt/X11 allocations at exit are not this project's signal.
+          # Memory errors and undefined behaviour still abort the run.
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure
+
+  # The two harnesses a normal headless run does not exercise: the portal state machine
+  # against the mock service, and the real X11 backend against a private Xvfb display.
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake qt6-base-dev qt6-qpa-plugins \
+            libx11-dev libxtst-dev dbus xvfb xauth x11-utils
+      - name: Configure
+        run: cmake -S . -B build -DOSK_WITH_LAYERSHELL=OFF
+      - name: Build
+        run: cmake --build build -j2
+      - name: Portal state machine against the mock portal
+        run: ./tools/portal-check.sh
+      - name: X11 backend against a private Xvfb display
+        run: ./tools/x11-check.sh
+
   portal-only:
     runs-on: ubuntu-latest
     steps:
